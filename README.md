@@ -32,3 +32,24 @@ python -m venv .venv
 E01 使用普通 BCE，E02 使用训练集负正样本数比作为正例权重，E03 使用 Focal Loss（α=0.5，γ=2），E04 使用 E02 权重的平方根。每轮按完整验证集五类 AP 均值选模，同分保留较早轮次，连续 5 轮未提高时停止。
 
 checkpoints/E01 下保存 config.yaml、history.csv 和 best.pt（权重键 model）。重新加载最佳权重并核对验证概率后，按原顺序写入 results/predictions/E01_val.npz，字段为 ecg_id、y、prob。同组重跑会覆盖输出，可用 --output 指定新目录。
+
+## 第二天真实小样本联调记录
+
+使用 A 提供的 128 条训练记录和 64 条验证记录，在 CPU 上运行 E01 一轮。联调包仅在本地使用。将其放在项目根目录后运行以下命令。
+
+```powershell
+$env:OMP_NUM_THREADS = '4'
+.\.venv\Scripts\python.exe train.py --data ToB联调包/npz --epochs 1 --output results/small_trial
+```
+
+训练集与验证集的患者和 ECG 编号均无重叠。模型完成两批参数更新，重载权重后的验证概率与保存前一致。导出的 64×5 概率矩阵与原验证集的编号和标签逐行对齐。
+
+| 训练损失 | 验证损失 | Macro-AP | 单轮耗时 |
+|---|---|---|---|
+| 0.6674 | 0.6594 | 0.4174 | 3.61 秒 |
+
+| NORM AP | MI AP | STTC AP | CD AP | HYP AP |
+|---|---|---|---|---|
+| 0.4042 | 0.2892 | 0.4467 | 0.4230 | 0.5240 |
+
+评价联调文件位于本地 `results/small_trial/results/predictions/E01_val.npz`。以上指标仅用于验证流程。小样本训练集逐导联标准差为 0.028–0.037，原因尚未确定。全量训练前需复核训练集标准化统计量及计算维度。

@@ -1,1 +1,34 @@
+# PTB-XL 多标签分类 · 第二天
 
+在本文档所在目录打开 PowerShell，直接运行 `.\.venv\Scripts\python.exe smoke_test.py`。已有环境使用 Python 3.13.3，复用系统安装的 PyTorch 2.9.0 CPU 等库，新增依赖位于 .venv。requirements.txt 记录直接依赖。换机时在项目根目录执行以下命令重建独立环境。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe smoke_test.py
+```
+
+## 模型与数据接口
+
+按实施方案第 5 节实现一维残差网络。输入 float32 张量 [B,12,1000]，每条记录为 100 Hz、10 秒。若读取结果为 [1000,12]，先转置。目标为 float32 多热向量 [B,5]，顺序固定为 NORM、MI、STTC、CD、HYP。
+
+入口使用核宽 7、步长 2 的卷积和最大池化。四阶段各含两个双卷积残差块，卷积核宽 3。后三阶段首块用步长 2 下采样，捷径用 1×1 卷积匹配形状。各阶段输出通道数和时间长度依次为 64×250、128×125、256×63、512×32。全局平均池化后接 Dropout 和线性层，共 3,851,397 个可训练参数。
+
+训练时将原始 logits 送入 BCEWithLogitsLoss。推理时调用 model.eval() 并对输出逐项 sigmoid。configs/baseline.yaml 记录训练计划，折 1–8 训练，折 9 按 Macro-AUPRC 选模及调阈值，折 10 留待最终评估。
+
+## 训练与联调
+
+将 train.npz 和 val.npz 放入 data/processed。每份含 x（float32，N×12×1000）、y（float32，N×5）、ecg_id 和 patient_id（int64，长度 N）。使用训练集统计量标准化。训练入口检查两组记录和患者是否重叠，不读取测试集。
+
+在项目根目录运行以下命令。前两项使用模拟数据，分别检查一次参数更新和四组训练流程。第三项用真实数据计时一轮，输出单独存放。第四项执行正式基线。
+
+```powershell
+.\.venv\Scripts\python.exe smoke_test.py
+.\.venv\Scripts\python.exe training_test.py
+.\.venv\Scripts\python.exe train.py --epochs 1 --output results/trial
+.\.venv\Scripts\python.exe train.py --experiment E01
+```
+
+E01 使用普通 BCE，E02 使用训练集负正样本数比作为正例权重，E03 使用 Focal Loss（α=0.5，γ=2），E04 使用 E02 权重的平方根。每轮按完整验证集五类 AP 均值选模，同分保留较早轮次，连续 5 轮未提高时停止。
+
+checkpoints/E01 下保存 config.yaml、history.csv 和 best.pt（权重键 model）。重新加载最佳权重并核对验证概率后，按原顺序写入 results/predictions/E01_val.npz，字段为 ecg_id、y、prob。同组重跑会覆盖输出，可用 --output 指定新目录。

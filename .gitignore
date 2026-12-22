@@ -1,0 +1,27 @@
+# === 原始 ECG 数据与元数据（任务书禁止打包/公开上传）===
+data/
+records100/
+records500/
+ptbxl_database.csv
+scp_statements.csv
+*.dat
+*.hea
+*.npz
+!results/predictions/*.npz
+
+# === Python 缓存 ===
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# === 模型权重（按小组决定，如需提交可单独移除此行）===
+checkpoints/
+*.pt
+*.pth
+
+# === 临时文件与聊天截图 ===
+5c76530459cf535b1c8739b694b557f0.png
+*.tmp
+.DS_Store

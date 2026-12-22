@@ -1,0 +1,10 @@
+# PTB-XL ECG 多标签分类 · 实际运行环境（Python 3.12，成员 A 本机实测版本）
+numpy==2.4.4
+pandas==3.0.5
+scipy==1.18.0
+scikit-learn==1.9.0
+matplotlib==3.11.1
+wfdb==6.3.0
+# torch 本机为 2.13.0+cu126，请按各自 GPU/CUDA 安装对应版本
+torch>=2.0
+# upsetplot==0.9.0 与 pandas 3 不兼容，UpSet 图已用 matplotlib 手工实现，无需安装

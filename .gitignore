@@ -1,0 +1,23 @@
+# 原始 ECG 数据与大文件（任务书禁止打包或公开上传原始数据）
+ptb-xl-1.0.3.zip
+*.zip
+PTB_XL数据/
+data/
+发给B的联调包/
+
+# 模型权重（体积大，README 说明重训流程即可）
+checkpoints/
+*.pth
+*.pt
+
+# 课程管理文件（非代码交付物）
+医学人工智能任务书.docx
+分工实施和推进计划.docx
+分工.png
+
+# Python 缓存与工具目录
+__pycache__/
+*.pyc
+.workbuddy/
+.idea/
+.vscode/

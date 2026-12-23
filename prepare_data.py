@@ -90,6 +90,8 @@ def read_signal(rel_path):
     if [s.upper() for s in rec.sig_name] != LEADS:
         raise ValueError(f"导联顺序异常: {rec.sig_name}")
     sig = np.asarray(rec.p_signal, dtype=np.float64).T  # (12,1000)
+    if sig.shape != (12, 1000):
+        raise ValueError(f"波形形状异常: {sig.shape}，应为 (12, 1000)")
     if not np.isfinite(sig).all():
         raise ValueError("波形含非有限值")
     return sig
@@ -173,6 +175,28 @@ def pick_balanced(df, Y, mask, n, rng):
     return idx_all[sel_local]
 
 
+def build_full_split(df, Y, mask, mean, std, name):
+    """逐条读取波形并标准化；读取失败的记录排除并记录，保持波形/标签/编号对齐。"""
+    fn_col = df["filename_lr"].to_numpy()
+    eid = df.index.to_numpy()
+    pid = df["patient_id"].to_numpy().astype(np.int64)
+    xs, keep, excluded = [], [], []
+    idx = np.where(mask)[0]
+    for j, k in enumerate(idx):
+        try:
+            sig = read_signal(fn_col[k])
+        except Exception as e:
+            excluded.append({"ecg_id": int(eid[k]), "reason": str(e)})
+            log(f"  {name} 排除 ecg_id={eid[k]}: {e}")
+            continue
+        xs.append(standardize(sig, mean, std))
+        keep.append(k)
+        if (j + 1) % 4000 == 0:
+            log(f"  {name} {j+1}/{len(idx)}")
+    keep = np.asarray(keep, dtype=int)
+    return xs, Y[keep], eid[keep], pid[keep], excluded
+
+
 def pos_neg_table(Y, name):
     pos = Y.sum(axis=0).astype(int)
     neg = len(Y) - pos
@@ -180,7 +204,7 @@ def pos_neg_table(Y, name):
             **{l: {"阳性": int(pos[i]), "阴性": int(neg[i])} for i, l in enumerate(LABELS)}}
 
 
-def write_report(stats_info, check_info, smoke_tables, full_tables):
+def write_report(stats_info, check_info, smoke_tables, full_tables, full_excluded=None):
     REPORT_ROOT.mkdir(parents=True, exist_ok=True)
     payload = {
         "标签顺序": LABELS,
@@ -191,6 +215,7 @@ def write_report(stats_info, check_info, smoke_tables, full_tables):
         "split_check": check_info,
         "smoke_tables": smoke_tables,
         "full_tables": full_tables,
+        "full_excluded": full_excluded or {},
     }
     with open(REPORT_ROOT / "data_check.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
@@ -201,7 +226,10 @@ def write_report(stats_info, check_info, smoke_tables, full_tables):
     lines.append(f"- 划分：train(fold 1-8) {check_info['train样本数']}，val(fold 9) {check_info['val样本数']}，test(fold 10) {check_info['test样本数']}")
     lines.append(f"- 患者数：train {check_info['train患者数']}，val {check_info['val患者数']}，test {check_info['test患者数']}")
     lines.append(f"- 患者交集：train∩val={check_info['患者交集_train_val']}，train∩test={check_info['患者交集_train_test']}，val∩test={check_info['患者交集_val_test']}")
-    lines.append(f"- 波形缺失/异常排除：train {len(stats_info['排除清单'])} 条")
+    lines.append(f"- 波形缺失/异常排除（统计量阶段）：train {len(stats_info['排除清单'])} 条")
+    if full_excluded:
+        lines.append("- 波形缺失/异常排除（数据集构建阶段）：" +
+                     "，".join(f"{k} {len(v)} 条" for k, v in full_excluded.items()))
     lines.append("")
     lines.append("## 2. 标准化（仅用训练集统计量）")
     lines.append(f"- 有效训练记录：{stats_info['参与统计记录数']}")
@@ -259,6 +287,14 @@ def main():
         "患者交集_val_test": len(psets[1] & psets[2]),
     }
 
+    prev_report = {}
+    prev_path = REPORT_ROOT / "data_check.json"
+    if prev_path.exists():
+        try:
+            prev_report = json.loads(prev_path.read_text(encoding="utf-8"))
+        except Exception:
+            prev_report = {}
+
     stats_path = OUT_ROOT / "stats.npz"
     if stats_path.exists():
         log("=== 复用已有 stats.npz ===")
@@ -266,7 +302,8 @@ def main():
         mean, std = z["mean"], z["std"]
         stats_info = {
             "参与统计记录数": int(z["n"]) if "n" in z else int(tr.sum()),
-            "mean": mean.tolist(), "std": std.tolist(), "排除清单": [],
+            "mean": mean.tolist(), "std": std.tolist(),
+            "排除清单": prev_report.get("statistics", {}).get("排除清单", []),
         }
     else:
         log("=== 计算训练集统计量（only train） ===")
@@ -279,20 +316,16 @@ def main():
 
     full_tables = []
     smoke_tables = []
+    full_excluded = {}
 
     if args.mode in ("full", "all"):
         log("=== 生成完整数据集 ===")
-        fn_col = df["filename_lr"].to_numpy()
-        eid = df.index.to_numpy()
-        pid = df["patient_id"].to_numpy().astype(np.int64)
+        full_excluded = {}
         for name, mask in [("train", tr), ("val", va), ("test", te)]:
-            xs = []
-            for j, k in enumerate(np.where(mask)[0]):
-                xs.append(standardize(read_signal(fn_col[k]), mean, std))
-                if (j + 1) % 4000 == 0:
-                    log(f"  {name} {j+1}/{mask.sum()}")
-            save_npz(OUT_ROOT / f"{name}.npz", xs, Y[mask], eid[mask], pid[mask])
-            full_tables.append(pos_neg_table(Y[mask], name))
+            xs, Yk, eidk, pidk, excluded = build_full_split(df, Y, mask, mean, std, name)
+            save_npz(OUT_ROOT / f"{name}.npz", xs, Yk, eidk, pidk)
+            full_tables.append(pos_neg_table(Yk, name))
+            full_excluded[name] = excluded
         log("SMOKE_READY")  # 标记：完整数据已产出，小样本可立即联调
 
     if args.mode in ("smoke", "all"):
@@ -314,7 +347,14 @@ def main():
             log(f"  {t['集合']}: 每类阳性 " +
                 ", ".join(f"{l}={t[l]['阳性']}" for l in LABELS))
 
-    write_report(stats_info, check_info, smoke_tables, full_tables)
+    # 单独跑 smoke 时保留上次全量运行的表格与排除记录，避免报告被空表覆盖
+    if args.mode == "smoke" and prev_report:
+        if not full_tables:
+            full_tables = prev_report.get("full_tables", [])
+        if not full_excluded:
+            full_excluded = prev_report.get("full_excluded", {})
+
+    write_report(stats_info, check_info, smoke_tables, full_tables, full_excluded)
     log("=== 全部完成 ===")
 
 

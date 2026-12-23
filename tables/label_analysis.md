@@ -14,7 +14,7 @@
 
 ## 3. 共现与关联（train）
 
-- 最强正关联：STTC↔HYP Lift=2.35（共现 1222）；MI↔CD Lift=1.43（共现 1434）
+- 最强正关联：STTC↔HYP Lift=2.35（共现 1222）；次强：CD↔MI Lift=1.43（共现 1434）
 - 条件概率不对称、Lift 对称；NORM 与异常共现 353 条（NORM&CD 332），已回查原始 scp_codes
 
 ## 4. 高频标签组合（train，Top 8）

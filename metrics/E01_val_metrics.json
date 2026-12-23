@@ -1,6 +1,6 @@
 {
   "experiment": "E01",
-  "prediction_file": "第三天E01_val.npz",
+  "prediction_file": "results\\predictions\\E01_val.npz",
   "label_order": [
     "NORM",
     "MI",

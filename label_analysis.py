@@ -345,10 +345,20 @@ def fmt_pct(v):
     return f"{v * 100:.2f}%"
 
 
-def write_tables(cards, lt, C, P, lift, combos, ncc, json_payload, weights):
+def write_tables(cards, lt, C, P, lift, combos, ncc):
     TABLES.mkdir(parents=True, exist_ok=True)
     FIGURES.mkdir(parents=True, exist_ok=True)
     METRICS.mkdir(parents=True, exist_ok=True)
+
+    # 动态找出最强/次强正关联标签对（避免硬编码数字随数据失效）
+    off = lift.copy()
+    np.fill_diagonal(off, -np.inf)
+    i1, j1 = np.unravel_index(int(np.argmax(off)), off.shape)
+    rest = np.ones_like(off, dtype=bool)
+    rest[i1, j1] = rest[j1, i1] = False
+    np.fill_diagonal(rest, False)
+    off2 = np.where(rest, lift, -np.inf)
+    i2, j2 = np.unravel_index(int(np.argmax(off2)), off2.shape)
 
     # 1. label_cardinality.md
     lines = ["# 多标签分布统计（train 为主口径，val/test 仅对照）", "",
@@ -386,9 +396,11 @@ def write_tables(cards, lt, C, P, lift, combos, ncc, json_payload, weights):
               "|  | " + " | ".join(LABELS) + " |", "|---|" + "---:|" * 5]
     for i in range(5):
         lines.append(f"| {LABELS[i]} | " + " | ".join("—" if i == j else f"{lift[i, j]:.3f}" for j in range(5)) + " |")
-    lines += ["", "重点：STTC↔HYP Lift=2.354（共现 1222），MI↔CD Lift=1.432（共现 1434），"
-                  "NORM↔MI Lift≈0.001（共现 1），NORM↔STTC Lift≈0.013（共现 24）。"
-                  "注意 P(HYP|STTC)=0.292 与 P(STTC|HYP)=0.577 方向不同；统计关联不能解释为医学因果。", ""]
+    lines += ["", f"重点：{LABELS[i1]}↔{LABELS[j1]} Lift={lift[i1, j1]:.3f}（共现 {int(C[i1, j1])}），"
+                  f"{LABELS[i2]}↔{LABELS[j2]} Lift={lift[i2, j2]:.3f}（共现 {int(C[i2, j2])}）；"
+                  f"NORM 与异常标签基本互斥（Lift 最大 {lift[0, 1:].max():.3f}）。"
+                  f"注意 P({LABELS[j1]}|{LABELS[i1]})={P[i1, j1]:.3f} 与 "
+                  f"P({LABELS[i1]}|{LABELS[j1]})={P[j1, i1]:.3f} 方向不同；统计关联不能解释为医学因果。", ""]
     (TABLES / "cooccurrence.md").write_text("\n".join(lines), encoding="utf-8")
 
     # 4. norm_conflict.md
@@ -427,7 +439,8 @@ def write_tables(cards, lt, C, P, lift, combos, ncc, json_payload, weights):
              "- 权重（pos_weight / sqrt）：" + "；".join(
                  f"{LABELS[j]} {lt['neg_pos_ratio'][j]:.2f}/{lt['sqrt_ratio'][j]:.2f}" for j in range(5)),
              "", "## 3. 共现与关联（train）", "",
-             f"- 最强正关联：STTC↔HYP Lift=2.35（共现 1222）；MI↔CD Lift=1.43（共现 1434）",
+             f"- 最强正关联：{LABELS[i1]}↔{LABELS[j1]} Lift={lift[i1, j1]:.2f}（共现 {int(C[i1, j1])}）；"
+             f"次强：{LABELS[i2]}↔{LABELS[j2]} Lift={lift[i2, j2]:.2f}（共现 {int(C[i2, j2])}）",
              "- 条件概率不对称、Lift 对称；NORM 与异常共现 "
              f"{ncc['total']} 条（NORM&CD {ncc['by_abnormal_label'].get('CD', 0)}），已回查原始 scp_codes",
              "", "## 4. 高频标签组合（train，Top 8）", "",
@@ -506,7 +519,7 @@ def main():
     ok = plot_upset(ys["train"], FIGURES / "upset_combinations.png")
     log(f"  图已保存，UpSet={'OK' if ok else '跳过'}")
 
-    write_tables(cards, lt, C, P, lift, combos, ncc, None, None)
+    write_tables(cards, lt, C, P, lift, combos, ncc)
     log("=== 完成 ===")
 
 

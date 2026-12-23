@@ -9,7 +9,7 @@ PTB-XL 验证集评估：指标计算、PR 曲线、逐类阈值搜索。
   - 另报统一 0.5 的对照，方便说明阈值优化的收益。
 
 用法（本机 Python 3.12 已装 numpy/sklearn/matplotlib）：
-  python evaluation/evaluate.py --tag E01 --pred 第三天E01_val.npz
+  python evaluation/evaluate.py --tag E01 --pred results/predictions/E01_val.npz
 
 输出：
   results/metrics/<tag>_val_metrics.json   完整数值
@@ -40,7 +40,7 @@ from sklearn.metrics import (
 LABELS = ["NORM", "MI", "STTC", "CD", "HYP"]
 ROOT = Path(__file__).resolve().parent.parent
 VAL_DEFAULT = ROOT / "data" / "processed" / "val.npz"
-PRED_DEFAULT = ROOT / "第三天E01_val.npz"
+PRED_DEFAULT = ROOT / "results" / "predictions" / "E01_val.npz"
 OUT = ROOT / "results"
 
 plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
@@ -56,7 +56,15 @@ def load_pred(path):
     missing = {"ecg_id", "y", "prob"} - set(z.files)
     if missing:
         raise ValueError(f"预测文件缺少字段: {sorted(missing)}")
-    return z["ecg_id"], z["y"].astype(np.float32), z["prob"].astype(np.float32)
+    y = z["y"].astype(np.float32)
+    prob = z["prob"].astype(np.float32)
+    if y.ndim != 2 or y.shape[1] != 5 or prob.shape != y.shape:
+        raise ValueError(f"y/prob 形状异常: y={y.shape}, prob={prob.shape}，应为 (N,5)")
+    if not np.isfinite(prob).all():
+        raise ValueError("prob 含 NaN/Inf")
+    if prob.min() < 0.0 or prob.max() > 1.0:
+        raise ValueError(f"prob 超出 [0,1]: ({prob.min():.6g}, {prob.max():.6g})")
+    return z["ecg_id"], y, prob
 
 
 def check_alignment(ecg_id, y, val_path):
@@ -163,8 +171,12 @@ def plot_pr(y_true, y_prob, rows, tag, fig_dir):
 def write_reports(rows, macro, micro, thresholds, tag, pred_path, n_samples):
     mdir = OUT / "metrics"; tdir = OUT / "thresholds"
     mdir.mkdir(parents=True, exist_ok=True); tdir.mkdir(parents=True, exist_ok=True)
+    try:
+        pred_rel = str(pred_path.relative_to(ROOT))
+    except ValueError:
+        pred_rel = str(pred_path)  # 预测文件位于工作区之外时退回绝对路径
     payload = {
-        "experiment": tag, "prediction_file": str(pred_path.relative_to(ROOT)),
+        "experiment": tag, "prediction_file": pred_rel,
         "label_order": LABELS, "n_samples": int(n_samples),
         "per_label": rows, "macro": macro, "micro": micro,
         "threshold_rule": "argmax F1 over 0.05..0.95 step 0.01; tie -> closest to 0.5 -> smaller",

@@ -33,6 +33,34 @@ E01 使用普通 BCE，E02 使用训练集负正样本数比作为正例权重�
 
 checkpoints/E01 下保存 config.yaml、history.csv 和 best.pt（权重键 model）。重新加载最佳权重并核对验证概率后，按原顺序写入 results/predictions/E01_val.npz，字段为 ecg_id、y、prob。同组重跑会覆盖输出，可用 --output 指定新目录。
 
+## 第三天 E01 全量 BCE 基线
+
+1D-ResNet 使用普通 BCE 训练，第 12 轮验证集 **Macro-AP 达到 0.8225**，随后连续 5 轮未提升，第 17 轮早停。已核对新版全量数据的标准化与患者划分，重载最佳权重后，验证预测与导出文件一致。未使用测试集。
+
+[实验配置](docs/E01/config.yaml) · [逐轮日志](docs/E01/history.csv)
+
+| 验证指标 | NORM | MI | STTC | CD | HYP | Macro |
+|---|---:|---:|---:|---:|---:|---:|
+| AP | 0.9343 | 0.8358 | 0.8044 | 0.8649 | 0.6729 | 0.8225 |
+
+验证集 Macro-AUROC 为 0.9325，统一阈值 0.5 时 Macro-F1 为 0.7366。HYP 的 AP 最低，后续将对比不同损失函数下的 HYP AP 和整体 Macro-AP。
+
+![训练和验证 BCE 损失及验证 Macro-AP，虚线标记第 12 轮](docs/E01/curves.png)
+
+### 复现与交接
+
+将新版全量 train.npz（17,084 条）和 val.npz（2,146 条）放入 `ToB联调包/npz`。下列命令使用独立输出目录，避免覆盖原始 E01 结果。
+
+```powershell
+.\.venv\Scripts\python.exe train.py --data ToB联调包/npz --experiment E01 --output results/reproduce
+```
+
+原始运行的最佳权重位于本地 `checkpoints/E01/best.pt`，评价文件为 `results/predictions/E01_val.npz`。其中 prob 为 2146 × 5 的概率矩阵，列顺序同上表。复现时这两个路径均相对于指定输出目录。
+
+### CPU 预算
+
+Intel Core i5-1340P，PyTorch 2.9.0+cpu，模型参数 3,851,397 个。日志累计 48 分 42 秒（含每轮验证），平均每轮约 172 秒。按相同早停轮数和速度串行估算，E02 至 E04 共需约 2 小时 26 分钟。若按后期每轮约 220 秒且每组跑满 30 轮估算，三组共需约 5 小时 30 分钟。
+
 ## 第二天真实小样本联调记录
 
 使用 A 提供的 128 条训练记录和 64 条验证记录，在 CPU 上运行 E01 一轮。联调包仅在本地使用。将其放在项目根目录后运行以下命令。

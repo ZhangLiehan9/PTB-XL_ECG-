@@ -1,0 +1,70 @@
+# PTB-XL ECG 多标签分类 · 成员 C 产出文件夹
+
+> 成员 C（评价与创新）的工作目录。对应小组仓库 `https://github.com/ZhangLiehan9/PTB-XL_ECG-` 的 `wlf` 分支。
+> 标签顺序固定为 **NORM、MI、STTC、CD、HYP**（多热编码）；Python 一律使用 `D:/softwareown/python/python.exe`（numpy 2.5.5 / sklearn 1.10.0 / matplotlib 3.11.2）。
+
+## 目录结构
+
+```
+PTB-XL_ECG-/
+├── C_交付清单与目录说明.md                  本说明：文件清单、命名规范、运行命令
+├── .gitignore                             排除原始数据、缓存、模型权重
+├── C_Day1_指标与实验表_确定版.md            第 1 天：指标体系、实验表 E01–E14、三方接口
+├── C_Day3_E01验证集结果整理.docx            第 3 天：E01 指标表、PR 曲线、阈值对照
+├── C_Day4_固定与独立阈值对比.docx            第 4 天：三组损失固定/独立阈值对比与长尾对比初版
+├── C_Day4_报告素材_实验发现与结论.docx       第 4 天：可直接并入 01_实验报告.docx 的成稿素材
+├── evaluation/                             C 的全部可复现代码
+│   ├── metrics.py                          五项指标、Macro/Micro、五张二元混淆矩阵
+│   ├── threshold.py                        逐类阈值搜索（0.05~0.95 步长 0.01）与固定 0.5 对照
+│   ├── evaluate.py                         联调与评估入口（核对、阈值保存/加载、指标 JSON）
+│   ├── pr_curve.py                         五类 PR 曲线 + Macro 平均曲线
+│   ├── compare_thresholds.py               固定 vs 独立阈值及长尾对比初版生成
+│   └── plot_threshold_comparison.py        跨实验 F1 对比柱状图绘制
+└── results/
+    ├── predictions/                        B 交接的验证集预测（ecg_id / y / prob）
+    │   ├── E01_val.npz                     BCE，2146 条
+    │   ├── E02_val.npz                     Weighted BCE，2146 条
+    │   └── E03_val.npz                     Focal Loss，2146 条
+    ├── metrics/
+    │   ├── E01_val_metrics.json            各实验独立阈值下完整指标与混淆矩阵
+    │   ├── E02_val_metrics.json
+    │   ├── E03_val_metrics.json
+    │   ├── threshold_comparison.csv        15 行逐实验逐标签固定/独立阈值对比
+    │   └── loss_comparison.csv             三种损失函数长尾对比初版汇总
+    ├── thresholds/
+    │   ├── E01_val_thresholds.npy          各实验验证集最优阈值，互不覆盖
+    │   ├── E02_val_thresholds.npy
+    │   └── E03_val_thresholds.npy
+    └── figures/
+        ├── E01_val_pr_curve.png            各实验 PR 曲线
+        ├── E02_val_pr_curve.png
+        ├── E03_val_pr_curve.png
+        └── E01-E03_threshold_comparison.png 固定 vs 独立阈值 F1 对比图
+```
+
+## 命名规范
+
+统一为 `<实验名>_<用途>.<后缀>`，例如 `E02_val_metrics.json`、`E03_val_thresholds.npy`。`evaluate.py` 与 `pr_curve.py` 自动按输入文件名输出，无需手动改名。各模型阈值独立保存，绝不跨模型混用。
+
+## 常用命令（在项目根目录执行）
+
+```bash
+# 验证集：核对 + 搜阈值 + 出指标
+"D:/softwareown/python/python.exe" evaluation/evaluate.py --pred results/predictions/E02_val.npz --mode val
+
+# 绘制 PR 曲线
+"D:/softwareown/python/python.exe" evaluation/pr_curve.py --pred results/predictions/E02_val.npz
+
+# 三组固定 vs 独立阈值对比与绘图
+"D:/softwareown/python/python.exe" evaluation/compare_thresholds.py
+"D:/softwareown/python/python.exe" evaluation/plot_threshold_comparison.py
+
+# 测试集：必须加载已冻结的验证集阈值，不重搜
+"D:/softwareown/python/python.exe" evaluation/evaluate.py --pred results/predictions/<exp>_test.npz --mode test --thresholds results/thresholds/<exp>_val_thresholds.npy
+```
+
+## 入库边界
+
+- **要传**：`evaluation/*.py`、`results/` 四个子目录、四份 C 的文档、`.gitignore`、本 `README.md`。
+- **不要传**：原始 ECG 数据（`data/`、`records100/`、`*.dat`、`*.hea`、`ptbxl_database.csv`、`scp_statements.csv`）、模型权重、`__pycache__`、聊天截图。`.gitignore` 已默认排除。
+- **口径提醒**：B 交接包的 `summary.csv` / `classes.csv` 中 Macro-F1 为固定 0.5 口径；独立阈值下的 F1 见 `results/metrics/*_val_metrics.json`，报告中须标明口径，二者不可混比。

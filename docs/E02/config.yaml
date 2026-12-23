@@ -1,0 +1,18 @@
+batch_size: 64
+dropout: 0.3
+epochs: 30
+experiment: E02
+labels:
+- NORM
+- MI
+- STTC
+- CD
+- HYP
+loss: weighted_bce
+lr: 0.001
+monitor: val_macro_auprc
+optimizer: AdamW
+patience: 5
+sample_rate: 100
+seed: 42
+weight_decay: 0.0001

@@ -81,3 +81,11 @@ $env:OMP_NUM_THREADS = '4'
 | 0.4042 | 0.2892 | 0.4467 | 0.4230 | 0.5240 |
 
 评价联调文件位于本地 `results/small_trial/results/predictions/E01_val.npz`。以上指标仅用于验证流程。小样本训练集逐导联标准差为 0.028–0.037，原因尚未确定。全量训练前需复核训练集标准化统计量及计算维度。
+
+## 第四天 · Weighted BCE 与 Focal Loss
+
+在同一验证集上，E01、E02、E03 的 Macro-AP 分别为 0.8225、0.8165、0.8070。固定阈值 0.5 时，E02 比 E01 多检出 85 条 HYP 阳性记录，同时增加 173 条误报。E03 的 HYP F1 最高，为 0.5955。
+
+[实验报告与图表](docs/day4/README.md) · [整体指标](docs/day4/summary.csv) · [逐类指标](docs/day4/classes.csv)
+
+在项目根目录执行 ` .\.venv\Scripts\python.exe evaluation/day4.py ` 可用本次训练日志和验证集预测重新生成材料。本地生成的 `docs/day4/C_day4.zip` 含记录编号和标签，仅供项目授权成员使用。

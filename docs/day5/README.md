@@ -35,3 +35,19 @@ B 按 C 的规则在 0.05 至 0.95 之间每隔 0.01 最大化各类 F1，同分
 ~~~powershell
 .\.venv\Scripts\python.exe evaluation/day5.py
 ~~~
+
+## A 第五天回传核验
+
+A 的 [E04 验收](https://github.com/ZhangLiehan9/PTB-XL_ECG-/blob/acca96c/metrics/E04_acceptance.md)已完成。B 核对了 A 存档与本地 E04_val.npz 的 Git 对象号，二者一致。组内可从 mrj 提交 acca96c 的 predictions/E04_val.npz 取用。
+
+[A 回传的四组子集表](https://github.com/ZhangLiehan9/PTB-XL_ECG-/blob/acca96c/tables/multilabel_subset.md)已覆盖交接第 3 项。E04 在仅 HYP 的 64 条阳性中检出 34 条，在多标签 HYP 的 204 条阳性中检出 126 条。两类子集的阳性率不同，避免直接横比 AP。B 核对了 268 条 HYP 阳性的编号、五列标签和分组，均一致。
+
+E01 第 12 轮定案。A、B 均得到 E04 的 HYP 阈值 0.46 和逐类阈值 Macro-F1 0.7560，C 独立复核通过。第 10 折保持冻结。[消融准备](ablation.md)
+
+## 第五天三方验收
+
+A 的 acca96c、B 本地和 C 的 3cb6e57 四组验证预测逐字节一致。B 逐项复核了 C 的 [20 行逐类指标](https://github.com/ZhangLiehan9/PTB-XL_ECG-/blob/3cb6e57/results/metrics/threshold_comparison.csv)和[四组宏平均](https://github.com/ZhangLiehan9/PTB-XL_ECG-/blob/3cb6e57/results/metrics/loss_comparison.csv)，均在六位小数舍入容差内一致。按 NORM、MI、STTC、CD、HYP 顺序，E04 阈值为 0.47、0.37、0.50、0.68、0.46。该组阈值仅适用于 E04。
+
+[损失对比](https://github.com/ZhangLiehan9/PTB-XL_ECG-/blob/3cb6e57/results/figures/E01-E04_loss_comparison.png) · [阈值对比](https://github.com/ZhangLiehan9/PTB-XL_ECG-/blob/3cb6e57/results/figures/E01-E04_threshold_comparison.png) · [E04 PR 曲线](https://github.com/ZhangLiehan9/PTB-XL_ECG-/blob/3cb6e57/results/figures/E04_val_pr_curve.png)
+
+在项目根目录执行 python evaluation/verify_day5.py 复查。需 A、C 对应 Git 提交、本地四组验证预测和 ablation_test.py 生成的两对小样本产物。该脚本从固定提交提取并运行 C 的评价代码。A.md 与 C.md 保留为原交接清单，验收状态以本页为准。

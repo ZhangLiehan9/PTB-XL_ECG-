@@ -31,3 +31,23 @@
 ~~~
 
 输出根目录下 checkpoints/E01_mask_STTC 保存配置、日志和最佳权重，results/predictions/E01_mask_STTC_val.npz 保留 ecg_id、y、prob 三个字段。对照组名称为 E01_control_STTC。日志中 val_common_macro_ap 用于选轮。五列 AP 均保留便于核验，被屏蔽列不参与贡献计算。正式数据交接后，再由 C 计算共同目标的 AP 差值并开展联合核验。
+
+## A 回传后的五方向复核
+
+按 B 的 17 轮完整监督日志重算，结果与 [A 的重排表](https://github.com/ZhangLiehan9/PTB-XL_ECG-/blob/acca96c/tables/e01_common4_rerank.md)一致。下表是完整模型改用四类指标的结果，尚未计算正式消融贡献。
+
+| 不参与选轮的标签 | 最佳轮 | 共同四类 Macro-AP |
+|---|---:|---:|
+| NORM | 12 | 0.794523 |
+| MI | 12 | 0.819148 |
+| STTC | 12 | 0.827006 |
+| CD | 12 | 0.811877 |
+| HYP | 12 | 0.859870 |
+
+依照 [A 的候选方案](https://github.com/ZhangLiehan9/PTB-XL_ECG-/blob/acca96c/tables/ablation_candidates.md)，优先 STTC 与 HYP 双向配对，次选 MI 与 CD。若正式采用配对训练，每个方向均保留完整监督对照和屏蔽组，以上重排值用于核验。第五天接口已验收，正式贡献值待全量消融训练后计算。
+
+## B 与 C 的小样本接口验收
+
+使用 [C 的评价代码](https://github.com/ZhangLiehan9/PTB-XL_ECG-/blob/3cb6e57/evaluation/ablation.py)读取 B 的四个小样本预测及日志，四次均选中第 2 轮。两个方向共八个保留标签的 AP 差均通过独立复算。
+
+贡献按完整监督 AP 减屏蔽后 AP 计算。屏蔽 STTC 观察 HYP 时取 per_label["HYP"]["delta_ap"]，小样本值为 0.027167。反向取 per_label["STTC"]["delta_ap"]，小样本值为 0.029870。C 当前实现的 target_delta_ap 指向被屏蔽标签自身，跨标签分析须排除对角线。这两项数值仅验证接口和差值方向，不能作为正式贡献结论。

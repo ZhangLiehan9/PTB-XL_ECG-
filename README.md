@@ -63,24 +63,23 @@ Intel Core i5-1340P，PyTorch 2.9.0+cpu，模型参数 3,851,397 个。日志累
 
 ## 第二天真实小样本联调记录
 
-使用 A 提供的 128 条训练记录和 64 条验证记录，在 CPU 上运行 E01 一轮。联调包仅在本地使用。将其放在项目根目录后运行以下命令。
+新版 ToB联调包/npz 存放全量数据，小样本位于其 smoke 子目录。全量训练集 17084 条，逐导联均值接近 0、标准差接近 1，与验证集 2146 条记录无患者或 ECG 编号重叠。小样本与对应全量记录逐项一致。
 
 ```powershell
 $env:OMP_NUM_THREADS = '4'
-.\.venv\Scripts\python.exe train.py --data ToB联调包/npz --epochs 1 --output results/small_trial
+.\.venv\Scripts\python.exe train.py --data ToB联调包/npz/smoke --epochs 1 --output results/v2_one
+.\.venv\Scripts\python.exe train.py --data ToB联调包/npz/smoke --output results/v2_smoke
 ```
 
-训练集与验证集的患者和 ECG 编号均无重叠。模型完成两批参数更新，重载权重后的验证概率与保存前一致。导出的 64×5 概率矩阵与原验证集的编号和标签逐行对齐。
+128 条训练记录、64 条验证记录，三次验证的编号和标签一致。固定阈值为 0.5。
 
-| 训练损失 | 验证损失 | Macro-AP | 单轮耗时 |
+| 数据及轮次 | Macro-AP | Macro-AUROC | Macro-F1 |
 |---|---|---|---|
-| 0.6674 | 0.6594 | 0.4174 | 3.61 秒 |
+| 旧版第 1 轮 | 0.4174 | 0.5740 | 0 |
+| 新版第 1 轮 | 0.4761 | 0.6853 | 0.1428 |
+| 新版第 21 轮 | 0.7235 | 0.8312 | 0.6209 |
 
-| NORM AP | MI AP | STTC AP | CD AP | HYP AP |
-|---|---|---|---|---|
-| 0.4042 | 0.2892 | 0.4467 | 0.4230 | 0.5240 |
-
-评价联调文件位于本地 `results/small_trial/results/predictions/E01_val.npz`。以上指标仅用于验证流程。小样本训练集逐导联标准差为 0.028–0.037，原因尚未确定。全量训练前需复核训练集标准化统计量及计算维度。
+新版第 26 轮早停，重载第 21 轮权重后预测一致。评价联调使用本地 `results/v2_smoke/results/predictions/E01_val.npz`。仅用于小样本联调，正式实验需重新训练和选择阈值。
 
 ## 第四天 · Weighted BCE 与 Focal Loss
 

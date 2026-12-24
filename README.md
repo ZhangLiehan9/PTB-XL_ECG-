@@ -94,3 +94,5 @@ $env:OMP_NUM_THREADS = '4'
 [实验报告与图表](docs/day4/README.md) · [整体指标](docs/day4/summary.csv) · [逐类指标](docs/day4/classes.csv)
 
 在项目根目录执行 ` .\.venv\Scripts\python.exe evaluation/day4.py ` 可用本次训练日志和验证集预测重新生成材料。本地生成的 `docs/day4/C_day4.zip` 含记录编号和标签，仅供项目授权成员使用。
+
+[第五天 · 平滑权重、四组指标与 A/C 交接](docs/day5/README.md)

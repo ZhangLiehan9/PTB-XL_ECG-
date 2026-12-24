@@ -1,10 +1,10 @@
-"""第 4 天：固定 0.5 与验证集独立阈值的跨实验对比（E01/E02/E03）。
+"""固定 0.5 与验证集独立阈值的跨实验对比（E01/E02/E03/E04）。
 
 输入：results/predictions/<EXP>_val.npz、results/thresholds/<EXP>_val_thresholds.npy
-可选核对：C_day4/classes.csv、C_day4/summary.csv（B 的固定 0.5 统计）
+可选核对：C_day4/classes.csv、C_day5/docs/day5/classes.csv（B 的统计）
 输出：
     results/metrics/threshold_comparison.csv   逐实验逐标签的固定/独立阈值对比
-    results/metrics/loss_comparison.csv        三种损失函数的长尾对比初版汇总
+    results/metrics/loss_comparison.csv        四种损失函数的长尾对比汇总
 """
 
 import csv
@@ -17,7 +17,12 @@ from threshold import apply_thresholds, fixed_pred
 
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = ["NORM", "MI", "STTC", "CD", "HYP"]
-EXPS = [("E01", "BCE"), ("E02", "Weighted BCE"), ("E03", "Focal Loss")]
+EXPS = [
+    ("E01", "BCE"),
+    ("E02", "Weighted BCE"),
+    ("E03", "Focal Loss"),
+    ("E04", "Sqrt-Weighted BCE"),
+]
 
 
 def main():

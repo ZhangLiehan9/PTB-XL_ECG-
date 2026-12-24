@@ -1,7 +1,7 @@
-"""第 4 天：绘制 E01/E02/E03 固定 0.5 与独立阈值的 F1 对比图。
+"""绘制 E01/E02/E03/E04 固定 0.5 与独立阈值的 F1 对比图。
 
 输入：results/metrics/threshold_comparison.csv
-输出：results/figures/E01-E03_threshold_comparison.png
+输出：results/figures/E01-E04_threshold_comparison.png
 """
 
 import csv
@@ -14,7 +14,12 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = ["NORM", "MI", "STTC", "CD", "HYP"]
-EXPS = [("E01", "BCE"), ("E02", "Weighted BCE"), ("E03", "Focal Loss")]
+EXPS = [
+    ("E01", "BCE"),
+    ("E02", "Weighted BCE"),
+    ("E03", "Focal Loss"),
+    ("E04", "Sqrt-Weighted BCE"),
+]
 
 plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
@@ -24,7 +29,7 @@ with open(ROOT / "results" / "metrics" / "threshold_comparison.csv", encoding="u
     for r in csv.DictReader(f):
         rows[(r["实验"], r["类别"])] = r
 
-fig, axes = plt.subplots(1, 3, figsize=(15, 4.6), sharey=True)
+fig, axes = plt.subplots(1, 4, figsize=(19, 4.6), sharey=True)
 x = np.arange(len(LABELS))
 w = 0.36
 
@@ -48,6 +53,6 @@ axes[0].legend(loc="upper right", fontsize=9)
 fig.suptitle("固定 0.5 与验证集独立阈值的 F1 对比（柱顶数字为各标签最优阈值）", fontsize=13)
 fig.tight_layout(rect=[0, 0, 1, 0.93])
 
-out = ROOT / "results" / "figures" / "E01-E03_threshold_comparison.png"
+out = ROOT / "results" / "figures" / "E01-E04_threshold_comparison.png"
 fig.savefig(out, dpi=160)
 print(f"[已保存] {out}")

@@ -60,13 +60,29 @@ def validate(model, loader, criterion, device):
     return total / len(loader.dataset), torch.cat(probs).numpy()
 
 
-def fit(cfg, group, data, root):
+def masked_bce(logits, targets, excluded):
+    keep = torch.arange(logits.shape[1], device=logits.device) != excluded
+    return nn.functional.binary_cross_entropy_with_logits(logits[:, keep], targets[:, keep])
+
+
+def fit(cfg, group, data, root, *, mask_label=None, control_for=None):
     if (cfg["labels"] != ["NORM", "MI", "STTC", "CD", "HYP"]
             or cfg["optimizer"] != "AdamW" or cfg["monitor"] != "val_macro_auprc"
             or cfg["loss"] != LOSSES["E01"] or cfg["sample_rate"] != 100
             or min(cfg["epochs"], cfg["patience"], cfg["batch_size"]) < 1):
         raise ValueError("Invalid baseline configuration")
     cfg = dict(cfg, experiment=group, loss=LOSSES[group])
+    run = group
+    excluded = None
+    if mask_label is not None or control_for is not None:
+        if group != "E01" or (mask_label is not None and control_for is not None):
+            raise ValueError("Choose one E01 ablation or paired control")
+        label = mask_label if mask_label is not None else control_for
+        excluded = cfg["labels"].index(label)
+        run = f"E01_{'mask' if mask_label else 'control'}_{label}"
+        cfg.update(run=run, mask_label=mask_label, excluded_from_monitor=label,
+                   monitor="val_common_macro_ap",
+                   monitor_labels=[s for s in cfg["labels"] if s != label])
     train, tids, tp = load_split(data / "train.npz")
     val, ids, vp = load_split(data / "val.npz")
     if np.intersect1d(tp, vp).size or np.intersect1d(tids, ids).size:
@@ -75,12 +91,15 @@ def fit(cfg, group, data, root):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = ResNet1D(cfg["dropout"]).to(device)
     criterion = criterion_for(group, train.tensors[1].to(device))
+    if mask_label:
+        from functools import partial
+        criterion = partial(masked_bce, excluded=excluded)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
     batches = DataLoader(train, cfg["batch_size"], shuffle=True,
                          generator=torch.Generator().manual_seed(cfg["seed"]))
     validation = DataLoader(val, cfg["batch_size"])
     labels = val.tensors[1].numpy()
-    folder = root / "checkpoints" / group
+    folder = root / "checkpoints" / run
     predictions = root / "results" / "predictions"
     folder.mkdir(parents=True, exist_ok=True)
     predictions.mkdir(parents=True, exist_ok=True)
@@ -104,15 +123,15 @@ def fit(cfg, group, data, root):
                 total += loss.item() * len(x)
             val_loss, prob = validate(model, validation, criterion, device)
             ap = average_precision_score(labels, prob, average=None)
-            score = float(ap.mean())
+            score = float(ap.mean() if excluded is None else np.delete(ap, excluded).mean())
             if score > best:
                 best, best_epoch, best_prob = score, epoch, prob
                 torch.save(dict(model=model.state_dict(), config=cfg, epoch=epoch,
-                                val_macro_auprc=score), folder / "best.pt")
+                                **{cfg["monitor"]: score}), folder / "best.pt")
             seconds = perf_counter() - start
             writer.writerow([epoch, total / len(train), val_loss, score, *ap, seconds])
             log.flush()
-            print(f"{group} epoch={epoch} AP={score:.5f} best_epoch={best_epoch} {seconds:.2f}s", flush=True)
+            print(f"{run} epoch={epoch} AP={score:.5f} best_epoch={best_epoch} {seconds:.2f}s", flush=True)
             if epoch - best_epoch >= cfg["patience"]:
                 break
 
@@ -121,7 +140,7 @@ def fit(cfg, group, data, root):
     restored.load_state_dict(saved["model"])
     _, prob = validate(restored, validation, criterion, device)
     np.testing.assert_allclose(prob, best_prob, atol=1e-6, rtol=1e-5)
-    np.savez(predictions / f"{group}_val.npz", ecg_id=ids, y=labels, prob=prob)
+    np.savez(predictions / f"{run}_val.npz", ecg_id=ids, y=labels, prob=prob)
 
 
 if __name__ == "__main__":
@@ -130,8 +149,11 @@ if __name__ == "__main__":
     parser.add_argument("--data", type=Path, default=Path("data/processed"))
     parser.add_argument("--output", type=Path, default=Path("."))
     parser.add_argument("--epochs", type=int)
+    mode = parser.add_mutually_exclusive_group()
+    for flag in ("--mask-label", "--control-for"):
+        mode.add_argument(flag, choices=["NORM", "MI", "STTC", "CD", "HYP"])
     args = parser.parse_args()
     config = yaml.safe_load(Path("configs/baseline.yaml").read_text())
     if args.epochs is not None:
         config["epochs"] = args.epochs
-    fit(config, args.experiment, args.data, args.output)
+    fit(config, args.experiment, args.data, args.output, mask_label=args.mask_label, control_for=args.control_for)

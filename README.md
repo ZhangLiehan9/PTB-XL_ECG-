@@ -1,4 +1,10 @@
-# PTB-XL 多标签分类 · 第二天
+# PTB-XL 多标签分类 · 模型训练与长尾实验
+
+[第一天 · 技术方案](技术方案_v1.0.md) → [第二天 · 联调验收](docs/day2/README.md) → [第三天 · BCE 基线](docs/day3/README.md) → [第四天 · 损失函数对比](docs/day4/README.md) · [三方联合分析](docs/day4/analysis.md)
+
+B 使用 A 交付的标准化波形和标签独立训练。以下补充分析使用已保存的预测与 A、C 的第四天提交复核，未改变原模型、训练数据或选模规则。
+
+## 环境
 
 在本文档所在目录打开 PowerShell，直接运行 `.\.venv\Scripts\python.exe smoke_test.py`。已有环境使用 Python 3.13.3，复用系统安装的 PyTorch 2.9.0 CPU 等库，新增依赖位于 .venv。requirements.txt 记录直接依赖。换机时在项目根目录执行以下命令重建独立环境。
 

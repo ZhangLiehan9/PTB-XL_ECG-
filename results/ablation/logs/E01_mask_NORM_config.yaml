@@ -1,0 +1,26 @@
+batch_size: 64
+dropout: 0.3
+epochs: 30
+excluded_from_monitor: NORM
+experiment: E01
+labels:
+- NORM
+- MI
+- STTC
+- CD
+- HYP
+loss: BCEWithLogitsLoss
+lr: 0.001
+mask_label: NORM
+monitor: val_common_macro_ap
+monitor_labels:
+- MI
+- STTC
+- CD
+- HYP
+optimizer: AdamW
+patience: 5
+run: E01_mask_NORM
+sample_rate: 100
+seed: 42
+weight_decay: 0.0001

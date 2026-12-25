@@ -152,12 +152,17 @@ def select_epoch_by_remaining_macro_ap(history_csv: Path, mask_label: str | None
 
 
 def contribution_matrix(results: list[dict]) -> np.ndarray:
-    """生成贡献矩阵：行=被屏蔽监督的标签，列=被评价的标签，值=完整 AP − 消融 AP。"""
+    """生成贡献矩阵：行=被屏蔽监督的标签，列=被评价的标签，值=完整 AP − 消融 AP。
+
+    对角线不评价（屏蔽某标签后该标签自身打分直接失去监督，差值不代表跨标签贡献），
+    与 B 的 matrix.csv 口径一致；自监督差值另存于 JSON 的 target_delta_ap 字段。
+    """
     mat = np.full((N_LABELS, N_LABELS), np.nan)
     for res in results:
         i = LABELS.index(res["masked_label"])
         for j, lab in enumerate(LABELS):
-            mat[i, j] = res["per_label"][lab]["delta_ap"]
+            if i != j:
+                mat[i, j] = res["per_label"][lab]["delta_ap"]
     return mat
 
 
@@ -219,7 +224,8 @@ def self_test() -> None:
     res = pair_contribution((eid, y, p_full), (eid, y, p_abl), LABELS.index("HYP"))
     print("[模拟自测 · 非真实结果] 屏蔽 HYP 的目标 AP 差值:", round(res["target_delta_ap"], 4))
     mat = contribution_matrix([res])
-    assert np.isfinite(mat[LABELS.index("HYP"), LABELS.index("HYP")])
+    assert np.isnan(mat[LABELS.index("HYP"), LABELS.index("HYP")])
+    assert np.isfinite(mat[LABELS.index("HYP"), LABELS.index("STTC")])
     # 异常路径核对：ecg_id 不一致应报错
     try:
         check_pair((eid, y, p_full), (eid[::-1], y, p_abl), LABELS.index("HYP"))

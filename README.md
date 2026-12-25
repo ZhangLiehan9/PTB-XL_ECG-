@@ -98,3 +98,5 @@ $env:OMP_NUM_THREADS = '4'
 [第五天 · 平滑权重、四组指标与 A/C 交接](docs/day5/README.md)
 
 [第五天标签屏蔽与双向小样本验收](docs/day5/ablation.md)
+
+[第六天 · 五组标签消融、贡献矩阵及 A/C 交接](docs/day6/report.md)

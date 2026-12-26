@@ -73,3 +73,20 @@ val HYP 阳性 268 条 = 伴 STTC 132 + 仅 HYP 64 + 其他组合（不伴 STTC 
 | `norm_conflict_ecg_ids.csv`（train 353 条） | 标签噪声讨论、负迁移案例 |
 | `norm_conflict_val_predictions.csv`（val 41 条，四实验概率/预测） | 错误分析 Case 1/Case 5 直接取材 |
 | `E04_acceptance.md` | E04 验收凭证（含权重/选轮预验节） |
+
+## 7. 第 6 天正式消融落地（A 数据侧验收通过，12-26 补做）
+
+- B 完成五组正式消融（zlh@`720cfd3`，12-25）：屏蔽 STTC/HYP/MI/CD/NORM，从头初始化、种子 42、E01 普通 BCE、分母 batch×4、共同四类 val Macro-AP 选轮（patience 5、同分取早）。
+- **完整对照采用口径①（复用 E01 第 12 轮）**：B 按 E01 日志逐轮模拟共同四类早停，五方向均选中 ep12（与 A 第 5 天预验一致）；本轮未做口径②配对重训，留多种子验证（B 第 7 天建议：STTC↔HYP 双向 + CD→HYP 负方向，每个新种子配套重训完整对照）。两种口径贡献值不可混比，报告须注明所用口径。
+- 选轮复核（A 复算全部一致）：NORM 13/18、STTC 8/13、其余 12/17（停止轮 = 最佳轮 + 5）。
+- 贡献矩阵（A 复算，与 B 全精度 `matrix.csv` 差 ≤9.6e-17、与 C 全精度 `ablation_contributions.json` 差 0；C 的 csv 为 6 位舍入版、差 ≤4.6e-7 系舍入）：
+  - 行均值 ΔAP：**NORM +0.006943 > HYP +0.006407 > MI +0.005959 > STTC +0.003397 > CD +0.002195**；20 方向 14 正 6 负。
+  - 最大正方向 **HYP→STTC +0.016386**（STTC AP 0.804399→0.788014）；STTC→HYP +0.012475。
+  - 6 个负方向：NORM→MI、STTC→NORM、STTC→MI、CD→STTC、CD→HYP、HYP→CD。
+- **两处预期反转**（对照 §1 预期列，报告讨论素材）：
+  1. STTC↔HYP 双向均正，但 **HYP→STTC > STTC→HYP**，与「屏蔽 STTC 对 HYP 伤害更大」的预期相反（B 的 report 亦指出）；
+  2. **NORM 行均值五组最大**，NORM→STTC +0.012685、NORM→CD +0.011472，与「互斥标签影响小」的预期相反。
+- CD↔HYP：Lift 1.290 但**双向负迁移**（−0.006011 / −0.001026），任务冲突候选；MI↔CD 双向正近对称（符合预期）；MI↔STTC Lift≈0.983 但 MI→STTC +0.007340（阴性对照说明「共现条数≠关联≠迁移收益」）。
+- HYP 亚组（固定 0.5，val 268 条）：E01 vs mask_STTC 检出 78→99（伴 STTC）/ 23→26（仅 HYP）/ 13→17（其他），TP 114→142、FP 32→61；翻转 32 新增 / 4 丢失（逐条 `hyp_maskSTTC_flips.csv`，供第 8 天错误案例）。**口径分叉**：HYP AP 降（0.6729→0.6605）而固定 0.5 召回升（0.425→0.530），两种口径分开报告。
+- 三重验证闭环：B 自检（用 C 代码 ≤1e-7）+ C 独立复算（wlf）+ A 第三方复算。验收凭证 `metrics/ablation_acceptance.md`、A 复算矩阵 `tables/ablation_matrix_A.md`、亚组 `tables/hyp_mask_subgroup.md`。
+- 五份 mask npz 已存档 `predictions/`（无波形，来源 wlf@`f5e05c8`）。

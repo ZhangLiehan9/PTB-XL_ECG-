@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""ablation_analysis.py — 标签消融数据侧验收（成员 A，第 6 天）
+"""ablation_analysis.py — 标签消融数据侧验收与共现-贡献关系分析（成员 A，第 6-7 天）
 
 用法：
-    python ablation_analysis.py --stage accept   # 第 6 天：五组消融验收
+    python ablation_analysis.py --stage accept        # 第 6 天：五组消融验收
+    python ablation_analysis.py --stage cooccurrence  # 第 7 天：共现-贡献关系分析
+    python ablation_analysis.py --stage all           # 两段连跑（cooccurrence 前自动回归 accept）
 
 口径：
     - 标签顺序固定 NORM、MI、STTC、CD、HYP；AP 一律 sklearn.average_precision_score。
@@ -395,12 +397,192 @@ def write_subgroup_md(r):
     (TABLES / "hyp_mask_subgroup.md").write_text("\n".join(L), encoding="utf-8")
 
 
+# ---------------------------------------------------------------- stage cooccurrence
+def quadrant(lift, delta):
+    if lift > 1:
+        return "强共现+正贡献" if delta > 0 else "强共现+负贡献"
+    return "弱共现+正贡献" if delta > 0 else "弱共现+负贡献/近零"
+
+
+def stage_cooccurrence(accept_result=None):
+    log("== cooccurrence: 20 方向 Lift-delta_AP 对照 ==")
+    if accept_result is None:
+        accept_result = json.loads((METRICS / "ablation_check.json").read_text(encoding="utf-8"))
+    co, lift, cond_ba, cond_ab = train_cooccurrence()
+    # 回归：与 cooccurrence.md 的关键数字一致
+    assert int(co.loc["STTC", "HYP"]) == 1222 and abs(lift.loc["STTC", "HYP"] - 2.353588795840063) < 1e-9
+    assert int(co.loc["MI", "CD"]) == 1434 and abs(lift.loc["MI", "CD"] - 1.431925284092885) < 1e-9
+    delta = accept_result["contribution"]
+    full_ap = accept_result["full_ap"]
+    mask_ap = accept_result["mask_ap"]
+
+    rows = []
+    for m in MASKS:
+        for t in LABELS:
+            if t == m:
+                continue
+            rows.append({
+                "source": m, "target": t,
+                "cooccurrence": int(co.loc[m, t]), "lift": float(lift.loc[m, t]),
+                "P_target_given_source": float(cond_ba.loc[m, t]),
+                "P_source_given_target": float(cond_ab.loc[m, t]),
+                "full_ap": float(full_ap[t]), "masked_ap": float(mask_ap[m][t]),
+                "delta_ap": float(delta[m][t]),
+                "involves_norm": m == "NORM" or t == "NORM",
+                "quadrant": quadrant(float(lift.loc[m, t]), float(delta[m][t])),
+            })
+    df = pd.DataFrame(rows)
+
+    # 与 C 的 cooccurrence_contribution.csv 逐行核对
+    cref = pd.read_csv(REF_WLF / "cooccurrence_contribution.csv", encoding="utf-8-sig")
+    cref = cref.set_index(["source", "target"])
+    max_diffs = {"lift": 0.0, "full_ap": 0.0, "masked_ap": 0.0, "delta_ap": 0.0, "cooccurrence": 0}
+    for _, r in df.iterrows():
+        c = cref.loc[(r["source"], r["target"])]
+        max_diffs["lift"] = max(max_diffs["lift"], abs(r["lift"] - float(c["lift"])))
+        max_diffs["full_ap"] = max(max_diffs["full_ap"], abs(r["full_ap"] - float(c["full_ap"])))
+        max_diffs["masked_ap"] = max(max_diffs["masked_ap"], abs(r["masked_ap"] - float(c["masked_ap"])))
+        max_diffs["delta_ap"] = max(max_diffs["delta_ap"], abs(r["delta_ap"] - float(c["delta_ap"])))
+        max_diffs["cooccurrence"] = max(max_diffs["cooccurrence"],
+                                        abs(r["cooccurrence"] - int(c["train_cooccurrence"])))
+    log(f"  与 C 表最大差: {max_diffs}")
+    assert max_diffs["cooccurrence"] == 0, "共现条数与 C 表不一致"
+    # C 的 csv 为 6 位小数舍入版（单项舍入误差 ≤5e-7）；全精度一致性已在 accept 段对 C JSON 验证（差 0）
+    assert max(v for k, v in max_diffs.items() if k != "cooccurrence") < 1e-6, "与 C 表对照超差（超出舍入范围）"
+
+    from scipy import stats as sstats
+    def corr(d):
+        return {"n": len(d),
+                "pearson_r": float(sstats.pearsonr(d["lift"], d["delta_ap"])[0]),
+                "pearson_p": float(sstats.pearsonr(d["lift"], d["delta_ap"])[1]),
+                "spearman_r": float(sstats.spearmanr(d["lift"], d["delta_ap"])[0]),
+                "spearman_p": float(sstats.spearmanr(d["lift"], d["delta_ap"])[1])}
+    corr_all = corr(df)
+    corr_abn = corr(df[~df["involves_norm"]])
+    log(f"  Lift-delta 相关（20 方向）: pearson {corr_all['pearson_r']:+.3f} / spearman {corr_all['spearman_r']:+.3f}")
+    log(f"  剔除 NORM（12 方向）: pearson {corr_abn['pearson_r']:+.3f} / spearman {corr_abn['spearman_r']:+.3f}")
+
+    qcounts = df["quadrant"].value_counts().to_dict()
+    log(f"  象限计数: {qcounts}")
+
+    write_cooc_md(df, max_diffs, corr_all, corr_abn, qcounts)
+    plot_quadrants(df)
+    out = {
+        "directions": rows, "consistency_with_C_max_diff": max_diffs,
+        "correlation_all20": corr_all, "correlation_excl_norm12": corr_abn,
+        "quadrant_counts": qcounts,
+    }
+    (METRICS / "cooccurrence_contribution.json").write_text(
+        json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    log("== cooccurrence 完成：cooccurrence_vs_contribution_A.md / cooccurrence_contribution.json / "
+        "lift_vs_contribution_quadrants.png ==")
+
+
+def write_cooc_md(df, max_diffs, corr_all, corr_abn, qcounts):
+    L = ["# 标签共现与监督贡献对照（A 数据侧复算，第 7 天）\n",
+         "> Lift 由 train.npz（N=17084）重算；delta_AP = AP(完整 E01) - AP(屏蔽)，口径①复用 E01 ep12，"
+         "单种子 42 探索性。Lift 对称、贡献有方向，两个方向各占一行。统计关联不等于医学因果，"
+         "也不等于联合学习收益。\n",
+         f"与 C `cooccurrence_contribution.csv`（wlf，6 位小数舍入版）逐行核对：lift/full_ap/masked_ap/delta_ap/共现 "
+         f"最大差分别为 {max_diffs['lift']:.1e} / {max_diffs['full_ap']:.1e} / "
+         f"{max_diffs['masked_ap']:.1e} / {max_diffs['delta_ap']:.1e} / {max_diffs['cooccurrence']}，"
+         "均不超过舍入范围；全精度一致性已对 C 的 JSON 验证（差 0，见 `ablation_acceptance.md`）。\n",
+         "## 1. 20 方向对照表\n",
+         "| 方向 | 共现 | Lift | P(目标\\|源) | P(源\\|目标) | 完整 AP | 屏蔽 AP | delta_AP | 涉 NORM | 象限 |",
+         "|---|---:|---:|---:|---:|---:|---:|---:|---|---|"]
+    for _, r in df.sort_values(["lift", "delta_ap"], ascending=False).iterrows():
+        L.append(f"| {r['source']}->{r['target']} | {r['cooccurrence']} | {r['lift']:.3f} "
+                 f"| {r['P_target_given_source']:.3f} | {r['P_source_given_target']:.3f} "
+                 f"| {r['full_ap']:.6f} | {r['masked_ap']:.6f} | **{r['delta_ap']:+.6f}** "
+                 f"| {'是' if r['involves_norm'] else '否'} | {r['quadrant']} |")
+    L.append("\n## 2. 象限计数\n")
+    L.append("| 象限 | 方向数 | 代表方向 |")
+    L.append("|---|---:|---|")
+    reps = {"强共现+正贡献": "STTC<->HYP、MI<->CD、MI<->HYP（Lift 1.197）",
+            "强共现+负贡献": "CD<->HYP（双向皆负，任务冲突候选）",
+            "弱共现+正贡献": "NORM->STTC/CD、MI->STTC（Lift 0.983）",
+            "弱共现+负贡献/近零": "NORM->MI、STTC->NORM/MI、CD->STTC"}
+    for q in ["强共现+正贡献", "强共现+负贡献", "弱共现+正贡献", "弱共现+负贡献/近零"]:
+        L.append(f"| {q} | {qcounts.get(q, 0)} | {reps[q]} |")
+    L.append("\n## 3. Lift 与 delta_AP 相关性\n")
+    L.append("| 范围 | n | Pearson r | Pearson p | Spearman rho | Spearman p |")
+    L.append("|---|---:|---:|---:|---:|---:|")
+    L.append(f"| 全部 20 方向 | {corr_all['n']} | {corr_all['pearson_r']:+.4f} | {corr_all['pearson_p']:.3f} "
+             f"| {corr_all['spearman_r']:+.4f} | {corr_all['spearman_p']:.3f} |")
+    L.append(f"| 剔除 NORM 相关（敏感性） | {corr_abn['n']} | {corr_abn['pearson_r']:+.4f} "
+             f"| {corr_abn['pearson_p']:.3f} | {corr_abn['spearman_r']:+.4f} | {corr_abn['spearman_p']:.3f} |")
+    L.append("\nNORM 与异常类基本互斥（Lift 远小于 1）但多为正贡献，会稀释整体相关性；"
+             "剔除后相关性反映异常类之间的迁移机制。单种子 20 个方向的相关系数只描述本次实验，"
+             "不作显著性断言。\n")
+    L.append("## 4. 关键标签对案例\n")
+    L.append("| 标签对 | Lift | 双向 delta_AP | 数据侧解读（假设级，探索性） |")
+    L.append("|---|---:|---|---|")
+    L.append("| STTC<->HYP | 2.354 | +0.012475 / +0.016386 | 双向正迁移，但 **HYP->STTC 更大，"
+             "与 A 第 5 天预期相反**；HYP 阳性占 STTC 阳性 29.2%（P 不对称），屏蔽 HYP 对 STTC 的牵连更广 |")
+    L.append("| MI<->CD | 1.432 | +0.007014 / +0.007308 | 共现最多（1434），双向正、近对称，符合预期 |")
+    L.append("| CD<->HYP | 1.290 | **-0.006011 / -0.001026** | 强共现但**双向负迁移**，任务冲突候选；"
+             "共现强度不能单独预测监督收益 |")
+    L.append("| NORM->异常 | 0.003-0.191 | +0.003861（HYP）/ +0.011472（CD）/ +0.012685（STTC）/ -0.000247（MI） "
+             "| 近互斥却大正：NORM 监督可能充当干净负锚点，行均值五组最大；反向（异常->NORM）亦多为正 |")
+    L.append("| MI<->STTC | 0.983 | +0.007340 / -0.001443 | 共现条数多（1055）但统计独立，"
+             "贡献不对称：共现条数 != 关联 != 迁移收益 |")
+    (TABLES / "cooccurrence_vs_contribution_A.md").write_text("\n".join(L), encoding="utf-8")
+
+
+def plot_quadrants(df):
+    fig, ax = plt.subplots(figsize=(9, 6.2))
+    norm_mask = df["involves_norm"]
+    for mask, name, marker, color in [
+            (~norm_mask, "异常类之间（12 方向）", "^", "#d62728"),
+            (norm_mask, "涉及 NORM（8 方向）", "o", "#1f77b4")]:
+        d = df[mask]
+        ax.scatter(d["lift"], d["delta_ap"], marker=marker, c=color, s=70,
+                   alpha=0.85, label=name, zorder=3)
+    ax.axvline(1.0, color="#888888", ls="--", lw=1)
+    ax.axhline(0.0, color="#888888", ls="--", lw=1)
+    ann = [("STTC", "HYP"), ("HYP", "STTC"), ("MI", "CD"), ("CD", "MI"),
+           ("CD", "HYP"), ("HYP", "CD"), ("NORM", "STTC"), ("NORM", "CD"),
+           ("MI", "STTC"), ("STTC", "MI")]
+    offsets = {"STTC->HYP": (8, -14), "HYP->STTC": (-78, -16), "MI->CD": (-42, 8),
+               "CD->MI": (8, -14), "CD->HYP": (8, 6), "HYP->CD": (8, -14),
+               "NORM->STTC": (8, 4), "NORM->CD": (8, 4), "MI->STTC": (-52, 6),
+               "STTC->MI": (8, -14)}
+    for m, t in ann:
+        r = df[(df["source"] == m) & (df["target"] == t)].iloc[0]
+        ax.annotate(f"{m}->{t}", (r["lift"], r["delta_ap"]),
+                    textcoords="offset points", xytext=offsets.get(f"{m}->{t}", (8, 4)),
+                    fontsize=8, color="#333333")
+    ax.set_xlabel("Lift（train，对称）")
+    ax.set_ylabel("delta_AP = AP(完整) - AP(屏蔽)（有方向）")
+    ax.set_title("标签共现 Lift 与监督贡献 delta_AP（20 方向，单种子 42，探索性）")
+    x0, x1 = ax.get_xlim()
+    y0, y1 = ax.get_ylim()
+    ax.text(0.02, 0.97, "弱共现 + 正贡献", transform=ax.transAxes, ha="left", va="top",
+            fontsize=9, color="#555555")
+    ax.text(0.02, 0.04, "弱共现 + 负贡献/近零", transform=ax.transAxes, ha="left", va="bottom",
+            fontsize=9, color="#555555")
+    ax.text(0.98, 0.97, "强共现 + 正贡献", transform=ax.transAxes, ha="right", va="top",
+            fontsize=9, color="#555555")
+    ax.text(0.98, 0.04, "强共现 + 负贡献", transform=ax.transAxes, ha="right", va="bottom",
+            fontsize=9, color="#555555")
+    ax.legend(loc="lower right", fontsize=9, framealpha=0.9)
+    ax.grid(alpha=0.25, zorder=0)
+    fig.tight_layout()
+    fig.savefig(FIGURES / "lift_vs_contribution_quadrants.png", dpi=150)
+    plt.close(fig)
+
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", choices=["accept"], default="accept")
-    ap.parse_args()
-    stage_accept()
+    ap.add_argument("--stage", choices=["accept", "cooccurrence", "all"], default="all")
+    args = ap.parse_args()
+    if args.stage in ("accept", "all"):
+        r = stage_accept()
+        if args.stage == "all":
+            log("\n== 回归：accept 段通过，进入 cooccurrence ==\n")
+            stage_cooccurrence(r)
+    else:
+        stage_cooccurrence()
 
 
 if __name__ == "__main__":

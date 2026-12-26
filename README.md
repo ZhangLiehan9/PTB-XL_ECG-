@@ -100,3 +100,5 @@ $env:OMP_NUM_THREADS = '4'
 [第五天标签屏蔽与双向小样本验收](docs/day5/ablation.md)
 
 [第六天 · 五组标签消融、贡献矩阵及 A/C 交接](docs/day6/report.md)
+
+[第七天 · 关键实验复跑、训练步骤与冻结清单](docs/day7/README.md)

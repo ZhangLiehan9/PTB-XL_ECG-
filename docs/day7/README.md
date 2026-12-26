@@ -1,0 +1,42 @@
+# 第 7 天 B 组 · 关键实验复跑与方案冻结
+
+本地分支快照 main c135425、mrj 1835d69、wlf f5e05c8、zlh 720cfd3。A 的冻结清单仍待三方确认。种子 43 六组训练及 report 复核已完成。见[正式报告与交接](report.md)。
+
+## 冻结依据
+
+[四组验证结果](../day5/summary.csv)中 E01 的 Macro-AP 最高，为 0.822485。固定 [基线配置](../../configs/baseline.yaml) 和 checkpoints/E01/best.pt 第 12 轮。ResNet1D，100 Hz，普通 BCE，AdamW，批量 64，学习率 0.001，权重衰减 0.0001，dropout 0.3。训练用第 1 至 8 折，验证用第 9 折，第 10 折留给第 8 天。复跑只检验贡献方向，不替换主模型。
+
+A、B、C 的阈值已核对一致。NORM、MI、STTC、CD、HYP 按顺序使用 0.52、0.25、0.39、0.51、0.19，概率大于等于阈值判阳性。沿用验证集逐类最大 F1 策略，另报固定 0.5。[冻结清单](freeze.json)记录权重、数据、标准化参数、预测和代码的 SHA-256。校验要求文件逐字节一致，换机时注意换行符。
+
+## 复跑方案
+
+按[第六天结果](../day6/detail.csv)选择三个方向。表中为种子 42 完整监督 AP 减屏蔽监督 AP。
+
+|屏蔽监督|评价目标|ΔAP|
+|---|---|---:|
+|STTC|HYP|+0.012475|
+|HYP|STTC|+0.016386|
+|CD|HYP|−0.006011|
+
+B 追加种子 43。每个方向从头训练完整和屏蔽两组，初始化和洗牌种子相同。保留所有样本，仅屏蔽组移除对应损失项。两组均用共同四类验证 Macro-AP 严格提升选轮，连续 5 轮无提升停止，最多 30 轮。汇总两种子的差值、均值、样本标准差和是否同号。两次结果仅供探索。
+
+## PowerShell 训练步骤
+
+在项目根目录逐条执行。pip check 提示系统共享环境存在依赖冲突，本次 check、smoke、train 和 report 均已通过。训练脚本如报错请先停止。使用已有 Python 3.13 虚拟环境和本地联调包。check 还需保留 A 的 acca96c 和 C 的 3cb6e57 提交和第六天本地预测、配置与日志。
+
+~~~powershell
+$py = ".\.venv\Scripts\python.exe"
+& $py -m pip check
+& $py evaluation/day7.py check
+& $py -u evaluation/day7.py smoke
+& $py -u evaluation/day7.py train
+& $py evaluation/day7.py report
+~~~
+
+smoke 使用联调包小样本，每组一轮，写入 results/day7/smoke。train 依次运行六组，写入 results/day7/seed43。每完成一对查看 progress.csv。中断后重跑 train，已保存预测的组会校验并跳过，其余组从头训练。若已有预测校验失败，先检查对应配置和日志。避免同时启动多个进程。report 仅复核和汇总，全部通过后生成 docs/day7/summary.csv。
+
+## 交接
+
+- A 的 train、val、stats、HYP 分组和阈值已具备。共现与贡献分析已提交，待验收种子 43 配对结果。
+- C 的阈值及消融评价代码已具备。五组独立复核与贡献热力图已提交，待补导联遮挡结果。C 可使用本地冻结权重与标准化验证集进行遮挡。
+- 上述待补材料不影响 B 训练。完成后向组员提供汇总表及配对日志，含记录编号的预测仅限授权组员使用。

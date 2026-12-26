@@ -1,0 +1,37 @@
+{
+  "pairs": {
+    "STTC": "HYP",
+    "CD": "HYP",
+    "HYP": "STTC"
+  },
+  "labels": [
+    "NORM",
+    "MI",
+    "STTC",
+    "CD",
+    "HYP"
+  ],
+  "seed": 42,
+  "experiment": "E01",
+  "fixed": 0.5,
+  "sha256": {
+    "checkpoints/E01/best.pt": "f67b31d67cfc27016c9208680ff5020844a10f6aaf1316b7fab489439da041c6",
+    "ToB联调包/npz/stats.npz": "283367588c85b991f81c0d91753695479a567ad302178ac4b15023036bc0e1b9",
+    "ToB联调包/npz/train.npz": "0f629fa00a4a11da734e1d19a99a3959d919b8ce7b282a265aed34bbb6f94f0c",
+    "ToB联调包/npz/val.npz": "1cf4d224a3b93b4c73737159e34504dc71bc482bf91871711f1fbf72a3cc7114",
+    "results/predictions/E01_val.npz": "23a1162b6bbc47371778149b9692fc277b04de15f5d459f81cfd50afc5570f98",
+    "models/resnet1d.py": "b1f7db150054629d721c5c12205858b66924e924d9332f7f8569d35878e3afc5",
+    "train.py": "24475faad9a585c4b35f69354fe35d39bac4a7df95cdcf0342602f12bdc61b31",
+    "configs/baseline.yaml": "3f3e0bc0fe4e9fe2e6af3a67e54b22efd574f3baeec565a68eb730e8df0e5d2d"
+  },
+  "repeat_seed": 43,
+  "epoch": 12,
+  "thresholds": [
+    0.52,
+    0.25,
+    0.39,
+    0.51,
+    0.19
+  ],
+  "comparison": ">="
+}

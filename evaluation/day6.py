@@ -48,15 +48,19 @@ def association():
     return lift
 
 
-def verify(source, masked, ids, y):
+def verify(source, masked, ids, y, *, paired_root=None, base=BASE):
     run = "E01_mask_" + source if masked else "E01"
     root = ROOT if masked else Path(".")
+    if paired_root is not None:
+        root = paired_root
+        if not masked:
+            run = "E01_control_" + source
     folder = root / "checkpoints" / run
     keep = [s for s in LABELS if s != source]
-    cfg = dict(BASE, experiment="E01")
-    if masked:
+    cfg = dict(base, experiment="E01")
+    if masked or paired_root is not None:
         cfg.update(run=run, monitor="val_common_macro_ap", monitor_labels=keep,
-                   mask_label=source, excluded_from_monitor=source)
+                   mask_label=source if masked else None, excluded_from_monitor=source)
     if yaml.safe_load((folder / "config.yaml").read_text()) != cfg:
         raise ValueError(run + " configuration mismatch")
     history = rows((folder / "history.csv").read_bytes())
@@ -64,13 +68,13 @@ def verify(source, masked, ids, y):
     for epoch, row in enumerate(history, 1):
         np.testing.assert_equal(int(row["epoch"]), epoch)
         score = np.mean([float(row["AP_"+s]) for s in keep])
-        if masked:
+        if masked or paired_root is not None:
             np.testing.assert_allclose(score, float(row[cfg["monitor"]]))
         if score > best:
             best, selected = score, epoch
         if epoch - selected == cfg["patience"]:
             break
-    if epoch != len(history) or (epoch < cfg["epochs"] and epoch-selected != cfg["patience"]):
+    if not history or len(history) > cfg["epochs"] or epoch != len(history) or (epoch < cfg["epochs"] and epoch-selected != cfg["patience"]):
         raise ValueError(run + " incomplete or inconsistent early stopping")
     path = root / "results/predictions" / (run + "_val.npz")
     with np.load(path) as data:

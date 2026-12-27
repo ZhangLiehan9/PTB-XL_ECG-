@@ -1,6 +1,14 @@
 # 第 7 天 B 组 · 关键实验复跑与方案冻结
 
-本地分支快照 main c135425、mrj 1835d69、wlf f5e05c8、zlh 720cfd3。A 的冻结清单仍待三方确认。种子 43 六组训练及 report 复核已完成。见[正式报告与交接](report.md)。
+本地分支快照 main c135425、mrj 1835d69、wlf f5e05c8、zlh 720cfd3。种子 43 六组训练及 report 复核已完成。见[正式报告与交接](report.md)。
+
+## B 组冻结确认
+
+B 组已核对并同意 [A 起草的第七天冻结清单](https://github.com/ZhangLiehan9/PTB-XL_ECG-/blob/1835d693c3c8bbf0a52a7dd181d4f04f043ec55f/tables/freeze_checklist.md) 中的主模型、训练参数、逐类阈值、消融口径和测试集解冻条件。
+
+种子 43 的 STTC → HYP、HYP → STTC、CD → HYP 三个方向均已完成配对复跑，结果已随 zlh 分支提交 17bae7c 推送。见[逐组结果](detail.csv)和[实验报告](report.md)。
+
+B 组同意在 A、B、C 三方确认后，按冻结方案开展第八天一次性正式测试。仅加载冻结阈值，不根据测试结果调参。本记录仅代表 B 组。
 
 ## 冻结依据
 

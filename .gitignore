@@ -24,4 +24,5 @@ checkpoints/
 # === 临时文件与聊天截图 ===
 5c76530459cf535b1c8739b694b557f0.png
 *.tmp
+*.miora
 .DS_Store

@@ -1,0 +1,225 @@
+{
+  "date": "2026-12-27",
+  "stage": "段二 npz 正式验收通过",
+  "source_commit": "zlh@17bae7c docs/day7（网页提取参考副本 A_day8/reference/zlh/day7/）",
+  "口径": "种子42=口径①复用E01 ep12；种子43=口径②配对重训；只比方向，幅度不可混比；两种子均探索性",
+  "directions": [
+    {
+      "source": "STTC",
+      "target": "HYP",
+      "cooccurrence": 1222,
+      "lift": 2.353588795840063,
+      "delta42_koujing1": 0.0124745764530953,
+      "delta43_koujing2": 0.0373971076517146,
+      "mean_mixed_exploratory": 0.024935842052404948,
+      "sample_sd_mixed_exploratory": 0.017622890814876998,
+      "same_sign": true,
+      "full_ap43": 0.6689428258233536,
+      "masked_ap43": 0.631545718171639,
+      "verdict": "两种子同号正：稳健正收益（探索性）"
+    },
+    {
+      "source": "HYP",
+      "target": "STTC",
+      "cooccurrence": 1222,
+      "lift": 2.353588795840063,
+      "delta42_koujing1": 0.016385576193441,
+      "delta43_koujing2": -0.0097525614104637,
+      "mean_mixed_exploratory": 0.003316507391488651,
+      "sample_sd_mixed_exploratory": 0.01848245434730811,
+      "same_sign": false,
+      "full_ap43": 0.7966760965733051,
+      "masked_ap43": 0.8064286579837688,
+      "verdict": "种子43 反号，未复现：仅种子42 成立，方向不确定（种子依赖）"
+    },
+    {
+      "source": "CD",
+      "target": "HYP",
+      "cooccurrence": 625,
+      "lift": 1.2897193394366158,
+      "delta42_koujing1": -0.0060105432594251,
+      "delta43_koujing2": -0.0130078810078771,
+      "mean_mixed_exploratory": -0.0095092121336511,
+      "sample_sd_mixed_exploratory": 0.004947864972183018,
+      "same_sign": true,
+      "full_ap43": 0.6689428258233536,
+      "masked_ap43": 0.6819507068312308,
+      "verdict": "两种子同号负：稳健负向，任务冲突候选加强（探索性）"
+    }
+  ],
+  "checks": [
+    {
+      "direction": "STTC->HYP",
+      "diff_delta42_vs_A": 5.377642775528102e-17,
+      "diff_full42_vs_A": 0.0,
+      "diff_masked42_vs_A": 0.0,
+      "internal43_full_minus_masked": 6.938893903907228e-17,
+      "mean_recomputed": 0.024935842052404948,
+      "sd_recomputed": 0.017622890814876998,
+      "same_sign_recomputed": true
+    },
+    {
+      "direction": "HYP->STTC",
+      "diff_delta42_vs_A": 5.204170427930421e-17,
+      "diff_full42_vs_A": 0.0,
+      "diff_masked42_vs_A": 0.0,
+      "internal43_full_minus_masked": -6.765421556309548e-17,
+      "mean_recomputed": 0.003316507391488651,
+      "sd_recomputed": 0.01848245434730811,
+      "same_sign_recomputed": false
+    },
+    {
+      "direction": "CD->HYP",
+      "diff_delta42_vs_A": -8.326672684688674e-17,
+      "diff_full42_vs_A": 0.0,
+      "diff_masked42_vs_A": 0.0,
+      "internal43_full_minus_masked": -9.71445146547012e-17,
+      "mean_recomputed": -0.0095092121336511,
+      "sd_recomputed": 0.004947864972183018,
+      "same_sign_recomputed": true
+    }
+  ],
+  "max_abs_diff_delta42_vs_A": 8.326672684688674e-17,
+  "determinism_full_HYP_identical_ap": true,
+  "selection_reported_by_B": {
+    "STTC": {
+      "target": "HYP",
+      "full_best": 5,
+      "mask_best": 8,
+      "full_stop": 10,
+      "mask_stop": 13,
+      "full_common4": 0.813787,
+      "mask_common4": 0.810805,
+      "full_target_ap": 0.668943,
+      "mask_target_ap": 0.631546
+    },
+    "HYP": {
+      "target": "STTC",
+      "full_best": 11,
+      "mask_best": 8,
+      "full_stop": 16,
+      "mask_stop": 13,
+      "full_common4": 0.853225,
+      "mask_common4": 0.855022,
+      "full_target_ap": 0.796676,
+      "mask_target_ap": 0.806429
+    },
+    "CD": {
+      "target": "HYP",
+      "full_best": 5,
+      "mask_best": 17,
+      "full_stop": 10,
+      "mask_stop": 22,
+      "full_common4": 0.797875,
+      "mask_common4": 0.806221,
+      "full_target_ap": 0.668943,
+      "mask_target_ap": 0.681951
+    }
+  },
+  "pending_stage2": [
+    "验收通过后 npz 存档 predictions/（无波形，按 B 命名）",
+    "本表更新为完整版"
+  ],
+  "zip_acceptance": {
+    "groups": [
+      {
+        "source": "STTC",
+        "target": "HYP",
+        "kind": "full",
+        "ap_recomputed": 0.6689428258233536,
+        "diff_vs_detail": 0.0,
+        "best_epoch": 5,
+        "stop_epoch": 10,
+        "common4_ap": 0.8137872720187906,
+        "history_col_max_diff": 1.1102230246251565e-16
+      },
+      {
+        "source": "STTC",
+        "target": "HYP",
+        "kind": "mask",
+        "ap_recomputed": 0.631545718171639,
+        "diff_vs_detail": 0.0,
+        "best_epoch": 8,
+        "stop_epoch": 13,
+        "common4_ap": 0.8108047299251518,
+        "history_col_max_diff": 0.0
+      },
+      {
+        "source": "HYP",
+        "target": "STTC",
+        "kind": "full",
+        "ap_recomputed": 0.7966760965733051,
+        "diff_vs_detail": 0.0,
+        "best_epoch": 11,
+        "stop_epoch": 16,
+        "common4_ap": 0.8532247334484725,
+        "history_col_max_diff": 1.1102230246251565e-16
+      },
+      {
+        "source": "HYP",
+        "target": "STTC",
+        "kind": "mask",
+        "ap_recomputed": 0.8064286579837688,
+        "diff_vs_detail": 0.0,
+        "best_epoch": 8,
+        "stop_epoch": 13,
+        "common4_ap": 0.8550222271867991,
+        "history_col_max_diff": 1.1102230246251565e-16
+      },
+      {
+        "source": "CD",
+        "target": "HYP",
+        "kind": "full",
+        "ap_recomputed": 0.6689428258233536,
+        "diff_vs_detail": 0.0,
+        "best_epoch": 5,
+        "stop_epoch": 10,
+        "common4_ap": 0.7978748498498339,
+        "history_col_max_diff": 2.220446049250313e-16
+      },
+      {
+        "source": "CD",
+        "target": "HYP",
+        "kind": "mask",
+        "ap_recomputed": 0.6819507068312308,
+        "diff_vs_detail": 0.0,
+        "best_epoch": 17,
+        "stop_epoch": 22,
+        "common4_ap": 0.8062207899330626,
+        "history_col_max_diff": 0.0
+      }
+    ],
+    "determinism_probs_identical": true,
+    "best_pt_sha256": "f67b31d67cfc27016c9208680ff5020844a10f6aaf1316b7fab489439da041c6",
+    "best_pt_match_freeze": true
+  },
+  "source_commit_stage2": "zlh@91face7（六组 npz/history/best.pt 逐文件下载；docs/day7 csv 自 17bae7c 未变，freeze.json 语义同）",
+  "archive": "results/predictions/seed43/（6 份，无波形，B 命名）",
+  "code_fingerprint_check": {
+    "checkpoints/E01/best.pt": {
+      "freeze": "f67b31d67cfc27016c9208680ff5020844a10f6aaf1316b7fab489439da041c6",
+      "A_measured": "MATCH",
+      "match": true
+    },
+    "train.py": {
+      "freeze": "24475faad9a585c4b35f69354fe35d39bac4a7df95cdcf0342602f12bdc61b31",
+      "B_eol_rule": "全文件 CRLF",
+      "A_rebuilt_match": true,
+      "match": true
+    },
+    "configs/baseline.yaml": {
+      "freeze": "3f3e0bc0fe4e9fe2e6af3a67e54b22efd574f3baeec565a68eb730e8df0e5d2d",
+      "B_eol_rule": "第 11、12 行 CRLF，其余 LF",
+      "A_rebuilt_match": true,
+      "match": true
+    },
+    "models/resnet1d.py": {
+      "freeze": "b1f7db150054629d721c5c12205858b66924e924d9332f7f8569d35878e3afc5",
+      "B_eol_rule": "第 44 行 CRLF，其余 LF",
+      "A_rebuilt_match": true,
+      "match": true
+    },
+    "resolution_date": "2026-12-27 14:25",
+    "note": "B 回执说明 freeze.json 记录工作区原始字节（混合行尾）；A 由仓库 LF 版按行重建，三份文件 SHA-256 均与 freeze.json 精确一致；疑点关闭（不涉版本差异）"
+  }
+}

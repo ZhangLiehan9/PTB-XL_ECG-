@@ -1,0 +1,7 @@
+案例,类型,真实,固定,冻结
+Case1,正常样本被误判为异常,NORM,MI,MI+HYP
+Case2,异常样本被漏检,STTC+CD+HYP,NORM,NORM
+Case3,多标签样本只预测出部分标签,MI+STTC+CD,MI,MI
+Case4,低频标签漏检,CD+HYP,MI+CD,MI+CD
+Case5,多个共现标签发生误判,STTC+HYP,STTC+CD,MI+STTC+CD
+Case6,模型高置信度错误预测,HYP,NORM,NORM

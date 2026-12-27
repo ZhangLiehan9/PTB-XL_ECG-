@@ -2,6 +2,14 @@
 
 使用 100 Hz、10 秒心电图预测 NORM、MI、STTC、CD、HYP。A 负责预处理和共现分析，B 负责 ResNet1D 训练与消融，C 负责评价、阈值与错误分析。项目用于课程实验。
 
+## 课程报告与交付材料
+
+[离线完整报告](docs/final/report.html)（下载后用浏览器打开，可打印） · [在线阅读](docs/final/report.md) · [复现记录](docs/day9/README.md)
+
+- A 的数据探索包括[全量标签分布](docs/final/label_counts.csv)、[标签基数](docs/final/label_cardinality.md)、[共现矩阵](docs/final/cooccurrence.md)、[UpSet 图](docs/final/upset_combinations.png)和[种子 42 四象限分析](docs/final/cooccurrence_vs_contribution_A.md)。
+- C 的结果包括[六例去标识化对照](docs/final/cases.csv)、[五类混淆矩阵](docs/final/confusion.png)、[导联排序](docs/final/lead_importance_ranking.csv)与[导联遮挡明细](docs/final/lead_ablation_ap.csv)。
+- [四模型等权融合](docs/final/ensemble.csv)和[消融差值区间](docs/final/bootstrap.csv)是验证集补充分析。具备本地授权归档时，运行 python evaluation/validation_extension.py 可重建这两份表，会覆盖同名文件。需要 ToB联调包/npz/val.npz、results/predictions 下的 E01–E04 验证预测、results/day6 和 results/day7/seed43 各自 results/predictions 下的五组和六组验证预测。无需测试集。
+
 ## 最终结果
 
 第 1–8 折训练（17,084 条），第 9 折验证（2,146 条），第 10 折测试（2,158 条）。普通 BCE 的 E01 在第 12 轮取得最佳验证 Macro-AP 0.8225，第 17 轮早停。下表为冻结后的测试结果，AUPRC 按 Average Precision 计算。

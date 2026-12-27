@@ -16,8 +16,18 @@
 ## 运行检查
 
 - Windows、Python 3.13.3、torch 2.9.0+cpu，四线程。按三方 Python 导入整理八项依赖，删除未使用的 seaborn 和 UpSetPlot。采用 B 实测版本，A 原环境为 Python 3.12。八项导入及 pip install --no-index --dry-run -r requirements.txt 通过。
-- 本机 .venv 继承系统包，pip check 报告 JupyterLab 缺 ipykernel、scipy-stubs 缺 optype、pyOpenSSL 与 cryptography 版本冲突。这些包未由项目直接使用。未做全新环境联网安装。
+- 本机 .venv 继承系统包，pip check 报告 JupyterLab 缺 ipykernel、scipy-stubs 缺 optype、pyOpenSSL 与 cryptography 版本冲突。这些包未由项目直接使用。后续已另建独立环境验证。
 - smoke_test.py、training_test.py、ablation_test.py 通过。A 的 128/64 条真实小样本训练一轮，验证 Macro-AP 0.47615。运行 python -m evaluation.day8（无参数）通过冻结指纹校验，2,146 条验证预测最大绝对误差 0。该命令依赖原始工作区字节和受限文件，会写入 val.json。未重跑原始预处理、全量训练或测试推理。
+
+## 交付前独立环境检查
+
+在 Windows x64 使用 Python 3.13.3 新建 results/day9/isolated，确认 include-system-site-packages=false。按根目录 requirements.txt 联网安装，pip check 无冲突，八项直接依赖导入成功，PyTorch 2.9.0+cpu。保留[完整依赖快照](../final/requirements-windows.txt)，可在新环境中使用 python -m pip install -r docs/final/requirements-windows.txt。
+
+- smoke_test.py、training_test.py、ablation_test.py 均通过。首次并行执行期间出现 SciPy 子模块导入错误，同一虚拟环境中串行重跑通过，未修改依赖。建议按 README 顺序逐条运行。
+- 四线程小样本 E01 一轮验证 AP 0.47615。day8_review.py 复核已有测试预测，110 个字段最大差 0。validation_extension.py 重建的 ensemble.csv 和 bootstrap.csv 与原环境 SHA-256 分别一致。
+- 检查使用本机授权的预处理数据和预测，未从原始波形重新生成全部数据，未全量重训、重选阈值或再次推理测试集。
+
+[课程报告](../final/report.md)集中展示三方汇总、去标识化错误案例、导联遮挡结果以及仅用于验证集的补充实验。原始个案与预测文件仍由项目成员保管。
 
 ## main 候选交接
 

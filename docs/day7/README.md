@@ -47,8 +47,16 @@ smoke 使用联调包小样本，每组一轮，写入 results/day7/smoke。trai
 
 - A 的 train、val、stats、HYP 分组和阈值已具备。共现与贡献分析已提交，待验收种子 43 配对结果。
 - C 的阈值及消融评价代码已具备。五组独立复核与贡献热力图已提交，待补导联遮挡结果。C 可使用本地冻结权重与标准化验证集进行遮挡。
-- 上述待补材料不影响 B 训练。完成后向组员提供汇总表及配对日志，含记录编号的预测仅限授权组员使用。
+- [A 下载配对复核包](../../results/day7/day7.zip) · [C 下载 E01 模型包](../../results/day7/E01_for_C.zip) · [直接下载主权重](../../checkpoints/E01/best.pt)。解压至独立目录并保留相对路径。
 
 ## 种子 43 复跑原始日志
 
-[六组选轮记录](seed43/selection.csv)列出最佳轮、停止轮、共同四类 Macro-AP 和目标类别 AP。[各组目录](seed43/)按 run 命名，每组包含 config.yaml 和 history.csv。按最佳轮读取目标类别的 AP 列，用 control 减 mask 即可复核[三组差值](detail.csv)。逐条验证预测和权重保留在本地。
+[六组选轮记录](seed43/selection.csv)列出最佳轮、停止轮、共同四类 Macro-AP 和目标类别 AP。[各组目录](seed43/)按 run 命名，每组包含 config.yaml 和 history.csv。按最佳轮读取目标类别的 AP 列，用 control 减 mask 即可复核[三组差值](detail.csv)。
+
+## 逐组下载
+
+- [种子 42 主模型](../../checkpoints/E01/)及[验证预测](../../results/predictions/E01_val.npz)
+- [种子 42 五组消融权重与日志](../../results/day6/checkpoints/)及[验证预测](../../results/day6/results/predictions/)
+- [种子 43 六组权重与日志](../../results/day7/seed43/checkpoints/)及[验证预测](../../results/day7/seed43/results/predictions/)
+
+每组 best.pt 可单独下载。day7.zip 仅含主模型权重和三个方向复核所需的预测与日志。各预测文件包含 ecg_id、y、prob，标签顺序为 NORM、MI、STTC、CD、HYP。原始波形和测试数据不在交接包中。

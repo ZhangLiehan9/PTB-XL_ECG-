@@ -38,7 +38,7 @@ from sklearn.metrics import (
 )
 
 LABELS = ["NORM", "MI", "STTC", "CD", "HYP"]
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 VAL_DEFAULT = ROOT / "data" / "processed" / "val.npz"
 PRED_DEFAULT = ROOT / "results" / "predictions" / "E01_val.npz"
 OUT = ROOT / "results"

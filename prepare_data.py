@@ -39,7 +39,7 @@ LEADS = ["I", "II", "III", "AVR", "AVL", "AVF",
 SEED = 42
 EPS = 1e-8
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 DATA_ROOT = ROOT / "PTB_XL数据"
 OUT_ROOT = ROOT / "data" / "processed"
 SMOKE_ROOT = OUT_ROOT / "smoke"

@@ -28,7 +28,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import TwoSlopeNorm
 
 LABELS = ["NORM", "MI", "STTC", "CD", "HYP"]
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 PROC = ROOT / "data" / "processed"
 RAW = ROOT / "PTB_XL数据"
 RESULTS = ROOT / "results"

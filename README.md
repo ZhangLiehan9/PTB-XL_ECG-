@@ -1,4 +1,4 @@
-# PTB-XL 十二导联心电图多标签分类
+﻿# PTB-XL 十二导联心电图多标签分类
 
 使用 100 Hz、10 秒心电图预测 NORM、MI、STTC、CD、HYP。A 负责预处理和共现分析，B 负责 ResNet1D 训练与消融，C 负责评价、阈值与错误分析。项目用于课程实验。
 
@@ -14,6 +14,20 @@
 按上述标签顺序，sigmoid 概率达到 0.52、0.25、0.39、0.51、0.19 即判阳性。HYP 召回率从 0.3969 升至 0.6794，精确率从 0.7704 降至 0.5477。
 
 [逐类与总体指标](docs/day9/test_review_summary.csv) · [第九天验收与整合说明](docs/day9/README.md) · [冻结记录](docs/day7/freeze.json) · [模型与训练方法](docs/day8/README.md)
+
+### 三方确认与双种子结果
+
+2026-12-27 三方确认冻结方案。A 的第八天记录（mrj@7740719）与 B、C 的正式结果一致。第 10 折只做了一次模型推理，后续核对均复用预测。
+
+下表为完整监督与屏蔽源标签后，目标标签验证 AP 的差值。种子 42 复用 E01 第 12 轮，种子 43 配对重训完整对照。两种口径仅比较方向。
+
+|源标签 → 目标标签|种子 42|种子 43|观察|
+|---|---:|---:|---|
+|STTC → HYP|+0.012475|+0.037397|两次均为正|
+|HYP → STTC|+0.016386|−0.009753|方向未复现|
+|CD → HYP|−0.006011|−0.013008|两次均为负|
+
+其余 17 个方向只有单种子结果。[A 的配对验收表](docs/day9/A/seed43_pairs_A.md) · [对照图](docs/day9/A/seed43_delta_comparison.png)
 
 ## 在 Windows PowerShell 复现
 
@@ -48,6 +62,14 @@ $run = "results/repro-" + (Get-Date -Format yyyyMMdd-HHmmss)
 ~~~
 
 在 $run/full 下查看 checkpoints/E01 的 config.yaml、history.csv、best.pt 和 results/predictions/E01_val.npz。训练只使用训练和验证折，按五类平均 AP 选轮。复现实验不会替换正式结果。E02 为加权 BCE，E03 为 Focal Loss，E04 为平方根权重 BCE，可分别替换实验编号。
+
+### 复核种子 43 配对实验
+
+使用上面的 $data 指向完整训练集与验证集。持有 B 第七天交接包的成员可执行下列命令。省略 --zip 时只核对汇总表。结果写入 results 下的 metrics、tables、figures，正式验收记录保存在 docs/day9/A。
+
+~~~powershell
+& $p ablation_analysis.py --stage seed43 --data $data --zip results/day7/day7.zip
+~~~
 
 ### 复核正式结果
 

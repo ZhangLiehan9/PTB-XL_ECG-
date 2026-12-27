@@ -62,7 +62,7 @@ from sklearn.metrics import (
 LABELS = ["NORM", "MI", "STTC", "CD", "HYP"]
 EXPTS = {"E01": "BCE", "E02": "Weighted BCE", "E03": "Focal Loss", "E04": "Sqrt Weighted BCE"}
 COLORS = {"E01": "#1f77b4", "E02": "#d62728", "E03": "#2ca02c", "E04": "#9467bd"}
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 PROC = ROOT / "data" / "processed"
 RESULTS = ROOT / "results"
 TABLES, FIGURES, METRICS = RESULTS / "tables", RESULTS / "figures", RESULTS / "metrics"

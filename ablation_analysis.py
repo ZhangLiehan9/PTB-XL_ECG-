@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
-"""ablation_analysis.py — 标签消融数据侧验收与共现-贡献关系分析（成员 A，第 6-7 天）
+"""ablation_analysis.py — 标签消融数据侧验收与共现-贡献关系分析（成员 A，第 6-8 天）
 
 用法：
     python ablation_analysis.py --stage accept        # 第 6 天：五组消融验收
     python ablation_analysis.py --stage cooccurrence  # 第 7 天：共现-贡献关系分析
     python ablation_analysis.py --stage all           # 两段连跑（cooccurrence 前自动回归 accept）
+    python ablation_analysis.py --stage seed43        # 第 8 天：种子43 段一纸面核对（公开参考件）
+    python ablation_analysis.py --stage seed43 --zip results/day7/day7.zip
+                                                      # 第 8 天：段二 npz 正式验收（需 B 交接包）
 
 口径：
     - 标签顺序固定 NORM、MI、STTC、CD、HYP；AP 一律 sklearn.average_precision_score。
@@ -27,14 +30,15 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 PROC = ROOT / "data" / "processed"
 RESULTS = ROOT / "results"
 TABLES, FIGURES, METRICS = RESULTS / "tables", RESULTS / "figures", RESULTS / "metrics"
 PRED = RESULTS / "predictions"
 REF_WLF = ROOT / "A_day6" / "reference" / "wlf"
-REF_ZLH = ROOT / "A_day6" / "reference" / "zlh" / "day6"
-E01_HISTORY = ROOT / "A_day5" / "docs" / "E01" / "history.csv"
+REF_ZLH = ROOT / "docs" / "day6"
+REF_ZLH7 = ROOT / "docs" / "day7"
+E01_HISTORY = ROOT / "docs" / "E01" / "history.csv"
 
 LABELS = ["NORM", "MI", "STTC", "CD", "HYP"]
 MASKS = ["STTC", "HYP", "MI", "CD", "NORM"]  # B 的训练顺序
@@ -572,15 +576,296 @@ def plot_quadrants(df):
     plt.close(fig)
 
 
+# ---------------------------------------------------------------- stage seed43（第 8 天）
+PAIRS43 = [("STTC", "HYP"), ("HYP", "STTC"), ("CD", "HYP")]
+VERDICT43 = {
+    ("STTC", "HYP"): "两种子同号正：稳健正收益（探索性）",
+    ("HYP", "STTC"): "种子43 反号，未复现：仅种子42 成立，方向不确定（种子依赖）",
+    ("CD", "HYP"): "两种子同号负：稳健负向，任务冲突候选加强（探索性）",
+}
+
+
+def reported_selection():
+    rows = pd.read_csv(REF_ZLH7 / "seed43/selection.csv").set_index("run")
+    reported = {}
+    for source, target in PAIRS43:
+        entry = {"target": target}
+        for prefix, kind in [("control", "full"), ("mask", "mask")]:
+            row = rows.loc[f"E01_{prefix}_{source}"]
+            assert row.target == target
+            entry[kind + "_best"] = int(row.best_epoch)
+            entry[kind + "_stop"] = int(row.stop_epoch)
+            entry[kind + "_common4"] = float(row.common_macro_ap)
+            entry[kind + "_target_ap"] = float(row.target_ap)
+        reported[source] = entry
+    return reported
+
+
+def stage_seed43():
+    """段一：纸面核对。参考件 = zlh@17bae7c docs/day7 公开 csv（A_day8/reference 网页提取副本）。
+    种子42 = 口径①（复用 E01 ep12），种子43 = 口径②（配对重训）；只比方向/符号，幅度不可混比。"""
+    log("== seed43 段一: 纸面核对（尚未核对交接包，npz 验收待段二）==")
+    summary = pd.read_csv(REF_ZLH7 / "summary.csv", encoding="utf-8-sig")
+    detail = pd.read_csv(REF_ZLH7 / "detail.csv", encoding="utf-8-sig")
+    reported = reported_selection()
+    accept = json.loads((ROOT / "docs/day9/A/ablation_check.json").read_text(encoding="utf-8"))
+    co, lift, _, _ = train_cooccurrence()
+
+    rows, checks = [], []
+    for _, r in summary.iterrows():
+        s, t = r["source"], r["target"]
+        assert (s, t) in PAIRS43, f"意外方向 {s}->{t}"
+        d42, d43 = float(r["delta42"]), float(r["delta43"])
+        # 1) ΔAP42 与 A Day6 验收矩阵对照
+        diff42 = accept["contribution"][s][t] - d42
+        assert abs(diff42) < TOL, f"{s}->{t} ΔAP42 与 A 验收矩阵超差"
+        # 2) detail.csv 种子42 full/masked AP 与 A 复算对照
+        det42 = detail[(detail["seed"] == 42) & (detail["source"] == s) & (detail["target"] == t)].iloc[0]
+        dfull = float(det42["full_ap"]) - accept["full_ap"][t]
+        dmask = float(det42["masked_ap"]) - accept["mask_ap"][s][t]
+        assert abs(dfull) < TOL and abs(dmask) < TOL, f"{s}->{t} 种子42 AP 与 A 复算超差"
+        # 3) 种子43 内部自洽：full - masked = delta
+        det43 = detail[(detail["seed"] == 43) & (detail["source"] == s) & (detail["target"] == t)].iloc[0]
+        d43_re = float(det43["full_ap"]) - float(det43["masked_ap"])
+        internal = d43_re - float(det43["delta_ap"])
+        assert abs(internal) < 1e-12, f"{s}->{t} 种子43 detail 内部不自洽"
+        assert abs(d43 - float(det43["delta_ap"])) < 1e-12, f"{s}->{t} summary/detail 不一致"
+        # 4) mean / sample_sd(ddof=1) / same_sign 复算
+        mean_re = (d42 + d43) / 2.0
+        sd_re = float(np.std([d42, d43], ddof=1))
+        same_re = bool((d42 > 0) == (d43 > 0))
+        assert abs(mean_re - float(r["mean"])) < 1e-12 and abs(sd_re - float(r["sample_sd"])) < 1e-12
+        assert same_re == bool(r["same_sign"]), f"{s}->{t} same_sign 判定不一致"
+        rows.append({
+            "source": s, "target": t,
+            "cooccurrence": int(co.loc[s, t]), "lift": float(lift.loc[s, t]),
+            "delta42_koujing1": d42, "delta43_koujing2": d43,
+            "mean_mixed_exploratory": mean_re, "sample_sd_mixed_exploratory": sd_re,
+            "same_sign": same_re,
+            "full_ap43": float(det43["full_ap"]), "masked_ap43": float(det43["masked_ap"]),
+            "verdict": VERDICT43[(s, t)],
+        })
+        checks.append({"direction": f"{s}->{t}", "diff_delta42_vs_A": diff42,
+                       "diff_full42_vs_A": dfull, "diff_masked42_vs_A": dmask,
+                       "internal43_full_minus_masked": internal,
+                       "mean_recomputed": mean_re, "sd_recomputed": sd_re, "same_sign_recomputed": same_re})
+        log(f"  {s}->{t}: ΔAP42 {d42:+.6f}（vs A 差 {diff42:.1e}）| ΔAP43 {d43:+.6f} | "
+            f"同号 {same_re} | {VERDICT43[(s, t)]}")
+
+    # 5) 确定性观察：两个 HYP 目标 full 模型（STTC 对 / CD 对，均 ep5）AP 应逐位一致
+    hyp_full = detail[(detail["seed"] == 43) & (detail["target"] == "HYP")]["full_ap"].to_numpy()
+    determinism = bool(len(hyp_full) == 2 and hyp_full[0] == hyp_full[1])
+    log(f"  确定性观察: 两个 HYP 目标 full AP {'逐位一致' if determinism else '不一致（需排查）'}"
+        f"（{hyp_full[0]:.16f}）；npz 逐值核验待段二")
+    assert determinism, "种子43 两个 HYP 目标 full AP 不一致，与同种子确定性训练预期不符"
+
+    out = {
+        "date": "2026-12-27", "stage": "段一纸面核对（尚未核对交接包）",
+        "source_commit": "zlh@17bae7c docs/day7（整合版 docs/day7/）",
+        "口径": "种子42=口径①复用E01 ep12；种子43=口径②配对重训；只比方向，幅度不可混比；两种子均探索性",
+        "directions": rows, "checks": checks,
+        "max_abs_diff_delta42_vs_A": max(abs(c["diff_delta42_vs_A"]) for c in checks),
+        "determinism_full_HYP_identical_ap": determinism,
+        "selection_reported_by_B": {k: v for k, v in reported.items() if not k.startswith("_")},
+        "pending_stage2": ["六组npz对齐(2146)", "history选轮复核", "ΔAP复算≤1e-7",
+                            "两个HYP目标full预测逐值一致", "best.pt SHA-256 vs freeze.json",
+                            "验收通过后npz存档predictions/（无波形）"],
+    }
+    (METRICS / "seed43_check.json").write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_seed43_md(out)
+    plot_seed43(rows)
+    log("== seed43 段一完成：seed43_pairs_A.md / seed43_check.json / seed43_delta_comparison.png ==")
+    return out
+
+
+def write_seed43_md(out):
+    L = ["# 种子43 配对复跑：Lift–两种子 ΔAP 对照与 A 验收（成员 A，第 8 天）\n",
+         "> **状态：段一纸面核对版** —— 本阶段仅读取汇总，npz 级验收（对齐/选轮/权重指纹）待段二补做。",
+         "> 来源：zlh@`17bae7c` `docs/day7/`（summary/detail/freeze/report；整合版参考件，"
+         "正式字节级核验以 git fetch 与 day7.zip 为准）；种子42 数字 = A Day6 验收 `ablation_check.json`（本日回归逐字节不变）。",
+         "> **口径纪律**：种子42 = 口径①（复用 E01 ep12）；种子43 = 口径②（配对重训完整对照）。"
+         "**只比方向/符号，幅度不可混比**；均值/标准差为 B 附表探索性统计（混口径），不用于主结论；两种子仍不足以谈显著性。\n",
+         "## 1. 三方向两种子对照表\n",
+         "| 方向 | 共现 | Lift | ΔAP42（口径①） | ΔAP43（口径②） | 均值* | 样本SD* | 同号 | 结论 |",
+         "|---|---:|---:|---:|---:|---:|---:|---|---|"]
+    for r in out["directions"]:
+        L.append(f"| {r['source']}->{r['target']} | {r['cooccurrence']} | {r['lift']:.3f} "
+                 f"| {r['delta42_koujing1']:+.6f} | {r['delta43_koujing2']:+.6f} "
+                 f"| {r['mean_mixed_exploratory']:+.6f} | {r['sample_sd_mixed_exploratory']:.6f} "
+                 f"| {'是' if r['same_sign'] else '**否**'} | {r['verdict']} |")
+    L.append("\n*均值/SD 混口径，仅探索性附表（B summary.csv 口径），严禁当主结论。Lift/共现由 A train.npz 重算。\n")
+    L.append("## 2. 段一核对记录（全部通过）\n")
+    L.append(f"- ΔAP42 vs A 验收矩阵：最大绝对差 **{out['max_abs_diff_delta42_vs_A']:.2e}**（容差 1e-7）。")
+    L.append("- detail.csv 种子42 full/masked AP vs A 复算：逐项差 <1e-7（见 seed43_check.json checks）。")
+    L.append("- 种子43 内部自洽（full−masked=delta）与 summary/detail 一致性：差 <1e-12。")
+    L.append("- mean / sample_sd(ddof=1) / same_sign 复算：与 B summary.csv 逐项一致。")
+    L.append("- **确定性观察**：种子43 两个 HYP 目标 full 模型（STTC 对/CD 对，均 ep5）AP 逐位一致"
+             "（0.6689428258233536），与同种子同配置确定性训练预期相符；预测 npz 逐值核验待段二。")
+    L.append("- Lift：STTC↔HYP 2.354（共现 1222）、CD↔HYP 1.290；两方向共现强度相同，监督收益的方向稳定性却不同。\n")
+    L.append("## 3. B 报告选轮（待段二 history.csv 复核）\n")
+    L.append("| 屏蔽项 | full 最佳/停止 | mask 最佳/停止 | full 共同四类 AP | mask 共同四类 AP |")
+    L.append("|---|---|---|---:|---:|")
+    for m in ["STTC", "HYP", "CD"]:
+        s = out["selection_reported_by_B"][m]
+        L.append(f"| {m} | {s['full_best']}/{s['full_stop']} | {s['mask_best']}/{s['mask_stop']} "
+                 f"| {s['full_common4']:.6f} | {s['mask_common4']:.6f} |")
+    L.append("\n六组共 84 轮（B 报告）；停止轮均 = 最佳轮 + 5（patience 5）。mask HYP 的共同四类 AP 高于 full"
+             "（0.855022 > 0.853225），其 STTC 目标 AP 亦更高，故 ΔAP 为负——选轮口径与目标口径须分开看。\n")
+    L.append("## 4. 结论措辞（供报告 3.8 增补 / C 热力图标注）\n")
+    L.append("1. **STTC→HYP**：两种子同号正（+0.012475 / +0.037397），稳健正收益（探索性）。")
+    L.append("2. **HYP→STTC**：种子43 反号（−0.009753），**未复现**；第 7 天「全场最大正方向」降级为"
+             "「种子42 依赖、方向不确定」。四象限归类相应更新（强共现+正贡献 → 方向不确定备注）。")
+    L.append("3. **CD→HYP**：两种子同号负（−0.006011 / −0.013008），任务冲突候选加强。")
+    L.append("4. 共现强度（Lift 对称）不能预测监督收益的方向稳定性；方向性结论必须多种子检验。")
+    L.append("5. C 热力图标注建议（B 已提）：仅 3 方向有双种子结果，其余 17 方向标单种子。\n")
+    if "zip_acceptance" in out:
+        L[1] = "> **状态：六组预测、训练日志及 E01 权重指纹验收通过。**"
+        L = [line.replace("预测 npz 逐值核验待段二", "两组完整对照的 HYP 预测逐值一致")
+             .replace("待段二 history.csv 复核", "history.csv 已复核") for line in L]
+        L.append("## 5. 交接包复算结果\n")
+        for g in out["zip_acceptance"]["groups"]:
+            L.append(f"- {g['source']}→{g['target']} {g['kind']} AP {g['ap_recomputed']:.6f}，"
+                     f"最佳轮 {g['best_epoch']}，停止轮 {g['stop_epoch']}")
+    else:
+        L.append("## 5. 段二待办（需提供交接包）\n")
+    for item in out["pending_stage2"]:
+        L.append(f"- [ ] {item}")
+    L.append("\n执行：`python ablation_analysis.py --stage seed43 --zip results/day7/day7.zip`"
+             "（zip 原件或解压目录均可；默认采用 B 的目录布局）。")
+    L.append("\n---")
+    L.append("单种子/两种子均探索性；口径①②不可混比；统计关联 ≠ 医学因果 ≠ 迁移收益。")
+    (TABLES / "seed43_pairs_A.md").write_text("\n".join(L), encoding="utf-8")
+
+
+def plot_seed43(rows):
+    fig, ax = plt.subplots(figsize=(9, 5.6))
+    x = np.arange(len(rows))
+    w = 0.36
+    d42 = [r["delta42_koujing1"] for r in rows]
+    d43 = [r["delta43_koujing2"] for r in rows]
+    b1 = ax.bar(x - w / 2, d42, w, color="#1f77b4", label="种子42（口径①：复用 E01 ep12）", zorder=3)
+    b2 = ax.bar(x + w / 2, d43, w, color="#ff7f0e", label="种子43（口径②：配对重训）", zorder=3)
+    for bars in (b1, b2):
+        for rect in bars:
+            v = rect.get_height()
+            ax.annotate(f"{v:+.4f}", (rect.get_x() + rect.get_width() / 2, v),
+                        xytext=(0, 4 if v >= 0 else -12), textcoords="offset points",
+                        ha="center", fontsize=8.5, color="#333333")
+    for i, r in enumerate(rows):
+        mark = "同号" if r["same_sign"] else "反号（未复现）"
+        color = "#2ca02c" if r["same_sign"] else "#d62728"
+        top = max(r["delta42_koujing1"], r["delta43_koujing2"], 0)
+        ax.text(i, top + 0.0075, mark, ha="center", fontsize=9, color=color, fontweight="bold")
+    ax.axhline(0, color="#888888", lw=1, ls="--", zorder=2)
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"{r['source']}→{r['target']}\nLift {r['lift']:.3f}" for r in rows])
+    ax.set_ylabel("ΔAP = AP(完整) − AP(屏蔽)")
+    ax.set_ylim(min(d42 + d43) - 0.012, max(d42 + d43) + 0.016)
+    ax.set_title("三方向监督贡献：两种子对比（仅比较方向，幅度不可混比）")
+    ax.legend(loc="lower left", fontsize=9, framealpha=0.9)
+    ax.grid(axis="y", alpha=0.25, zorder=0)
+    fig.text(0.5, 0.015, "口径①与口径②贡献值分开报告；两种子均探索性，不作显著性断言。来源：zlh@17bae7c docs/day7 + A 复算。",
+             ha="center", fontsize=8, color="#555555")
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.savefig(FIGURES / "seed43_delta_comparison.png", dpi=150)
+    plt.close(fig)
+
+
+def stage_seed43_zip(zip_path, stage1_out):
+    """段二：npz 正式验收。需要 B 的 day7.zip（授权组员限定）。
+    解压后需 manifest.json 指明六组文件路径（B 命名未知，脚本可生成模板）：
+    {"groups": [{"source":"STTC","target":"HYP","kind":"full","npz":"...","history":"..."}, ...],
+     "best_pt": "checkpoints/E01/best.pt"}"""
+    import zipfile
+    zp = Path(zip_path)
+    if zp.suffix == ".zip":
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory(dir=RESULTS) as dest:
+            with zipfile.ZipFile(zp) as zf:
+                zf.extractall(dest)
+            return stage_seed43_zip(dest, stage1_out)
+    manifest = zp / "manifest.json"
+    if manifest.exists():
+        mf = json.loads(manifest.read_text(encoding="utf-8"))
+    else:
+        groups = []
+        for source, target in PAIRS43:
+            for prefix, kind in [("control", "full"), ("mask", "mask")]:
+                run = f"E01_{prefix}_{source}"
+                groups.append(dict(source=source, target=target, kind=kind,
+                    npz=f"results/day7/seed43/results/predictions/{run}_val.npz",
+                    history=f"results/day7/seed43/checkpoints/{run}/history.csv"))
+        mf = {"groups": groups, "best_pt": "checkpoints/E01/best.pt"}
+    expected = {(s, t, k) for s, t in PAIRS43 for k in ("full", "mask")}
+    actual = [(g["source"], g["target"], g["kind"]) for g in mf["groups"]]
+    if sorted(actual) != sorted(expected):
+        raise ValueError("交接包须包含三个方向各一组完整和屏蔽实验")
+    ids_val, y_val = load_val()
+    detail = pd.read_csv(REF_ZLH7 / "detail.csv", encoding="utf-8-sig")
+    reported = reported_selection()
+    freeze = json.loads((REF_ZLH7 / "freeze.json").read_text(encoding="utf-8"))
+    results = []
+    full_hyp_probs = []
+    for g in mf["groups"]:
+        s, t, kind = g["source"], g["target"], g["kind"]
+        z = np.load(zp / g["npz"])
+        assert np.array_equal(z["ecg_id"], ids_val) and np.array_equal(z["y"].astype(np.float32), y_val), \
+            f"{s}->{t} {kind} 对齐失败"
+        p = z["prob"].astype(np.float32)
+        assert p.shape == (2146, 5) and np.isfinite(p).all() and 0 <= p.min() and p.max() <= 1
+        ap_t = float(average_precision_score(y_val[:, LABELS.index(t)], p[:, LABELS.index(t)]))
+        seed = 43
+        det = detail[(detail["seed"] == seed) & (detail["source"] == s) & (detail["target"] == t)].iloc[0]
+        ref_ap = float(det["full_ap"] if kind == "full" else det["masked_ap"])
+        diff = ap_t - ref_ap
+        assert abs(diff) < TOL, f"{s}->{t} {kind} AP 复算超差 {diff:.2e}"
+        best, c4, col_diff, last = rerank_common4(zp / g["history"], s)
+        rep = reported[s]
+        exp_best = rep["full_best"] if kind == "full" else rep["mask_best"]
+        exp_stop = rep["full_stop"] if kind == "full" else rep["mask_stop"]
+        assert best == exp_best and last == exp_stop, f"{s}->{t} {kind} 选轮不符 {best}/{last}"
+        assert best + 5 == last
+        results.append({"source": s, "target": t, "kind": kind, "ap_recomputed": ap_t,
+                        "diff_vs_detail": diff, "best_epoch": best, "stop_epoch": last,
+                        "common4_ap": c4, "history_col_max_diff": col_diff})
+        if t == "HYP" and kind == "full":
+            full_hyp_probs.append(p)
+        log(f"  {s}->{t} {kind}: AP {ap_t:.10f}（差 {diff:.1e}），选轮 {best}/{last} OK")
+    assert len(full_hyp_probs) == 2 and np.array_equal(full_hyp_probs[0], full_hyp_probs[1]), \
+        "两个 HYP 目标 full 预测不逐值一致"
+    pt = zp / mf["best_pt"]
+    sha = hashlib.sha256(pt.read_bytes()).hexdigest()
+    assert sha == freeze["sha256"]["checkpoints/E01/best.pt"], "best.pt 指纹与 freeze.json 不符"
+    out = dict(stage1_out)
+    out["stage"] = "段二 npz 正式验收通过"
+    out["zip_acceptance"] = {"groups": results, "determinism_probs_identical": True,
+                             "best_pt_sha256": sha, "best_pt_match_freeze": True}
+    out["pending_stage2"] = []
+    write_seed43_md(out)
+    (METRICS / "seed43_check.json").write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    log("== seed43 段二验收通过：seed43_check.json 已更新 ==")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", choices=["accept", "cooccurrence", "all"], default="all")
+    ap.add_argument("--stage", choices=["accept", "cooccurrence", "all", "seed43"], default="all")
+    ap.add_argument("--zip", default=None, help="B 的 day7.zip 原件或解压目录（seed43 段二）")
+    global PROC
+    ap.add_argument("--data", type=Path, default=PROC, help="含 train.npz 和 val.npz 的目录")
     args = ap.parse_args()
+    PROC = args.data
+    for folder in (METRICS, TABLES, FIGURES):
+        folder.mkdir(parents=True, exist_ok=True)
     if args.stage in ("accept", "all"):
         r = stage_accept()
         if args.stage == "all":
             log("\n== 回归：accept 段通过，进入 cooccurrence ==\n")
             stage_cooccurrence(r)
+    elif args.stage == "seed43":
+        out = stage_seed43()
+        if args.zip:
+            stage_seed43_zip(args.zip, out)
     else:
         stage_cooccurrence()
 

@@ -1,10 +1,17 @@
-# 第九天 B 验收与合并说明
+﻿# 第九天 B 验收与合并说明
 
 ## 数据与指标
 
-远端 main 为 c135425，A 的 mrj 为 1835d69（第七天），B 的 zlh 起点为 3551bca，C 的 wlf 为 28954db。A 第八天依据为本地 test_unfreeze_confirm_A.md 和 test_ids_A.csv。测试数据及预测的 SHA-256 与[第八天记录](../day8/README.md)一致。
+远端 main 为 c135425，A 的 mrj 为 7740719（第八天），B 的 zlh 起点为 3551bca，C 的 wlf 为 28954db。A 的 tables/freeze_checklist.md 第 10 节记录三方确认、指纹核对和最终评价，本地确认单及编号表用于辅助核对。测试数据及预测的 SHA-256 与[第八天记录](../day8/README.md)一致。
 
 本地 C 第八天 Word 与 wlf 原件字节一致。表 2 两套口径共 14 行的五项指标与[复算结果](test_review_summary.csv)逐行匹配到四位小数，CSV 与 C 远端数据一致。使用 C 的 day8_review.py 对照 B 的 test.json，编号及行序通过，含混淆矩阵的 110 个数值字段最大绝对差为 0，见[核对明细](test_review.json)。错误案例和 E12 导联遮挡属于扩展分析，本次未重跑。
+
+## A 第八天增量核验
+
+- 对比 mrj 的 1835d69 与 7740719，唯一变更的 Python 文件为 ablation_analysis.py。五个根目录脚本的项目路径已统一为脚本所在目录。种子 43 验收直接读取 docs/day7 的汇总、明细、选轮表和冻结清单，种子 42 参考 [A 的消融复算](A/ablation_check.json)。无需额外安装依赖。
+- A 的 predictions/E01_test.npz 与 B 的正式预测逐字节一致。A 的 predictions/seed43 下六份验证预测与 B 的同名原件也逐字节一致。七份文件、病例编号及单条波形图均不收录到候选分支。
+- 使用 B 的 day7.zip 和完整联调包复跑六组，均对齐 2,146 条验证记录，目标 AP 与明细差为 0，最佳轮、停止轮与选轮表一致。两组以 HYP 为目标的完整对照预测相同，E01 权重指纹通过。[A 的验收明细](A/seed43_check.json)及[结论](A/seed43_pairs_A.md)来自 7740719。报告第 3.8 节应保留 HYP→STTC 在种子 43 反号的说明。
+- A 的 README 提及 metrics/test_final_A_check.json 与 tables/test_final_A_check.md，当前提交未包含这两个文件。三方结果依据 A 的冻结清单、B 的正式预测和 C 的 110 字段核对记录确认。
 
 ## 运行检查
 
@@ -14,6 +21,6 @@
 
 ## main 候选交接
 
-以 origin/main 为父提交，选取 A 的根目录脚本、B 代码与实验记录、C 的 evaluation 脚本。两方 evaluation/metrics.py 的 Git 对象相同。统一使用根目录 README、requirements 和忽略规则。A 的 evaluate.py 与 C 的 evaluation/evaluate.py 按各自路径调用。报告草稿、逐条案例和原始交接材料由各负责人保管。
+以 origin/main 为整合起点，选取 A 的根目录脚本、B 代码与实验记录、C 的 evaluation 脚本。两方 evaluation/metrics.py 的 Git 对象相同。统一使用根目录 README、requirements 和忽略规则。A 的 evaluate.py 与 C 的 evaluation/evaluate.py 按各自路径调用。报告草稿、逐条案例和原始交接材料由各负责人保管。
 
 B 取消跟踪 12 个 best.pt、2 个 ZIP 和 12 个验证预测 NPZ，原件保留本机。请以 day9-main 候选分支向 main 提交评审，避免合入包含旧制品的分支历史。发布前再次 fetch 并确认 main 未前移。旧分支和已有克隆仍可能保留文件，需仓库管理员协调权限及历史清理。其他成员同步取消跟踪的提交前应先备份本地制品。

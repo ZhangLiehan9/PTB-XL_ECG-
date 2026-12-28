@@ -1,8 +1,10 @@
-﻿# PTB-XL 十二导联心电图多标签分类
+# PTB-XL 十二导联心电图多标签分类
 
 使用 100 Hz、10 秒心电图预测 NORM、MI、STTC、CD、HYP。A 负责预处理和共现分析，B 负责 ResNet1D 训练与消融，C 负责评价、阈值与错误分析。项目用于课程实验。
 
 ## 课程报告与交付材料
+
+[原始波形预处理、多种子复训与独立验证操作手册](docs/day9/retraining.md)
 
 [离线完整报告](docs/final/report.html)（下载后用浏览器打开，可打印） · [在线阅读](docs/final/report.md) · [复现记录](docs/day9/README.md)
 

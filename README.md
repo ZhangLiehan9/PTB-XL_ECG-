@@ -1,4 +1,6 @@
-﻿# PTB-XL 十二导联心电图多标签分类
+# PTB-XL 十二导联心电图多标签分类
+
+[代码复现指南](代码复现指南.md) · 环境安装、预处理、训练、预测、指标复核和答辩材料索引
 
 使用 100 Hz、10 秒心电图预测 NORM、MI、STTC、CD、HYP。A 负责预处理和共现分析，B 负责 ResNet1D 训练与消融，C 负责评价、阈值与错误分析。项目用于课程实验。
 
@@ -74,6 +76,10 @@ $env:OMP_NUM_THREADS = "4"
 & $p ablation_test.py
 ~~~
 
+### 五维标签构建
+
+[prepare_data.py](prepare_data.py) 的 build_labels 解析 ptbxl_database.csv 中的 scp_codes 字典，以代码键匹配 scp_statements.csv，仅保留 diagnostic=1 的代码并读取 diagnostic_class。按 NORM、MI、STTC、CD、HYP 固定顺序，出现该大类记 1，否则记 0。同类多次命中只计一次，代码置信度不作额外筛选。例如 MI 与 STTC 同时出现时为 [0,1,1,0,0]。训练数据构建时排除五类均未命中的 411 条，21,799 条中保留 21,388 条。无标签推理保留所有输入行。
+
 ### 准备数据并训练
 
 在三方整合版中，将获准使用的 PTB-XL 1.0.3 解压到 PTB_XL数据，目录下直接包含 ptbxl_database.csv、scp_statements.csv 和 records100。运行下列预处理命令会写入 data/processed，请使用空输出目录。已有 A 的联调包可跳过预处理，将下方 $data 改为 "ToB联调包/npz"。
@@ -92,6 +98,35 @@ $run = "results/repro-" + (Get-Date -Format yyyyMMdd-HHmmss)
 ~~~
 
 在 $run/full 下查看 checkpoints/E01 的 config.yaml、history.csv、best.pt 和 results/predictions/E01_val.npz。训练只使用训练和验证折，按五类平均 AP 选轮。复现实验不会替换正式结果。E02 为加权 BCE，E03 为 Focal Loss，E04 为平方根权重 BCE，可分别替换实验编号。
+
+### 教师评测与无标签预测
+
+[predict.py](predict.py) 在 CPU 上运行。使用上文环境中的 $p。公开仓库不含权重，可使用上一步训练生成的 best.pt，或由项目组单独提供匹配的权重与训练集统计量。只加载可信权重。输入为 NPZ，字段如下。
+
+|字段|要求|
+|---|---|
+|x（必需）|任意正数 N 条，形状 N×12×1000 或 N×1000×12，100 Hz、10 秒，按 I、II、III、aVR、aVL、aVF、V1 至 V6 排列。调用前自行确认采样率、单位和顺序。|
+|ecg_id|可选的一维唯一整数或 Unicode 字符串，缺省使用从 0 开始的行号|
+|y|可选，N×5 的 0/1 真实标签，顺序见上文。无需 patient_id。|
+
+以下第一条使用重训权重和带标签的标准化验证集进行端到端检查。第二条用于独立的未标准化毫伏波形，替换输入路径即可。两种预处理参数必须且只能选一个，已标准化的数据切勿再传 --stats。
+
+~~~powershell
+$weights = "$run/full/checkpoints/E01/best.pt"
+& $p predict.py --input "$data/val.npz" --standardized --weights $weights --out "$run/validation"
+& $p predict.py --input "internal.npz" --stats "$data/stats.npz" --weights $weights --out "$run/internal"
+~~~
+
+已有正式 E01 权重和 A 的联调包时，可直接复核完整验证集。四模型示例要求本地备齐四个完整监督模型，按样本逐类平均 sigmoid 概率。
+
+~~~powershell
+$p = ".\.venv-repro\Scripts\python.exe"
+$dest = "results/predict-" + (Get-Date -Format yyyyMMdd-HHmmss)
+& $p predict.py --input "ToB联调包/npz/val.npz" --standardized --weights checkpoints/E01/best.pt --thresholds docs/day8/E01_val_thresholds.npy --out "$dest/E01"
+& $p predict.py --input "internal.npz" --standardized --weights checkpoints/E01/best.pt checkpoints/E02/best.pt checkpoints/E03/best.pt checkpoints/E04/best.pt --out "$dest/fusion"
+~~~
+
+输出目录必须是新目录。probabilities.csv 保存连续概率，predictions.csv 保存二值结果，列顺序均为 ecg_id,NORM,MI,STTC,CD,HYP，保留输入行序。排名若使用 AUROC 或 AP，请提交连续概率。默认阈值为 0.5，概率达到阈值判阳性。可用 --thresholds 传入对应模型在验证集确定的五元素 NPY，原 E01 阈值只适用于冻结 E01。若有真值且每列均有正负例，会打印逐类、Macro、Micro 指标并生成带混淆矩阵的 metrics.json。缺类时保留预测并提示跳过指标。请勿在内部评测集上搜索阈值或再次使用已评估的第 10 折筛选模型。
 
 ### 复核种子 43 配对实验
 
